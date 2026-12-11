@@ -1,0 +1,1812 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>생활관 인원 현황</title>
+<meta name="theme-color" content="#1d4ed8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="생활관 인원">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --surface: #ffffff;
+    --surface-2: #f8f9fb;
+    --border: #dfe3ea;
+    --text: #141821;
+    --muted: #616b7c;
+    --accent: #1d4ed8;
+    --accent-soft: #dbeafe;
+    --ok: #15803d;
+    --ok-soft: #dcfce7;
+    --warn: #b45309;
+    --warn-soft: #fef3c7;
+    --danger: #b91c1c;
+    --danger-soft: #fee2e2;
+    --purple: #6d28d9;
+    --purple-soft: #ede9fe;
+    --teal: #0f766e;
+    --teal-soft: #ccfbf1;
+    --slate: #475569;
+    --slate-soft: #e2e8f0;
+    --shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f131a;
+      --surface: #181e28;
+      --surface-2: #1e2633;
+      --border: #2a3444;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #60a5fa;
+      --accent-soft: #1e3a5f;
+      --ok: #4ade80;
+      --ok-soft: #143322;
+      --warn: #fbbf24;
+      --warn-soft: #3b2a10;
+      --danger: #f87171;
+      --danger-soft: #3f181a;
+      --purple: #c4b5fd;
+      --purple-soft: #2e1f4d;
+      --teal: #5eead4;
+      --teal-soft: #133834;
+      --slate: #cbd5e1;
+      --slate-soft: #283242;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    }
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--text);
+    font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif;
+    font-size: 14px; line-height: 1.45;
+  }
+  body {
+    padding-bottom: calc(28px + env(safe-area-inset-bottom));
+  }
+
+  .wrap {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 12px 12px 24px;
+  }
+
+  /* Header */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; margin-bottom: 10px; flex-wrap: wrap;
+  }
+  .brand {
+    display: flex; align-items: baseline; gap: 8px; min-width: 0;
+  }
+  .brand h1 {
+    margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.02em;
+    font-family: 'Do Hyeon', 'Pretendard', sans-serif;
+  }
+  .brand .stamp {
+    font-size: 12px; color: var(--muted);
+    font-family: 'JetBrains Mono', 'Pretendard', monospace;
+  }
+  .top-actions {
+    display: flex; gap: 6px; flex-wrap: wrap;
+  }
+
+  button, .btn {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 7px 11px;
+    font-size: 13px; font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    display: inline-flex; align-items: center; gap: 5px;
+    text-decoration: none;
+  }
+  button:active, .btn:active { transform: scale(0.98); }
+  .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  @media (prefers-color-scheme: dark) {
+    .btn-primary { color: #0b1220; }
+  }
+  .btn-danger { color: var(--danger); border-color: var(--danger-soft); background: var(--danger-soft); }
+  .btn-sm { padding: 5px 9px; font-size: 12px; border-radius: 6px; }
+
+  /* Summary Board */
+  .board {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 12px;
+    box-shadow: var(--shadow);
+    margin-bottom: 12px;
+    position: sticky;
+    top: 8px;
+    z-index: 20;
+    transition: transform 0.22s ease, opacity 0.18s ease;
+    will-change: transform, opacity;
+  }
+  .board.hidden-board {
+    transform: translateY(calc(-100% - 16px));
+    opacity: 0;
+    pointer-events: none;
+  }
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .kpi {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 6px;
+    text-align: center;
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .kpi .lbl { font-size: 11px; color: var(--muted); font-weight: 600; }
+  .kpi .val {
+    font-size: 22px; font-weight: 800; margin-top: 2px;
+    font-family: 'JetBrains Mono', 'Pretendard', monospace;
+  }
+  .kpi.kpi-total .val { color: var(--accent); }
+  .kpi.kpi-present .val { color: var(--ok); }
+  .kpi.kpi-absent .val { color: var(--danger); }
+  .kpi.kpi-none .val { color: var(--text); }
+
+  .status-strip {
+    display: grid; gap: 6px; grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding-bottom: 2px;
+  }
+  @media (min-width: 520px) {
+    .status-strip { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  }
+  @media (max-width: 285px) {
+    .status-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  .pill {
+    min-width: 0; min-height: 35px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    border-radius: 999px;
+    padding: 5px 4px;
+    font-size: 12px; font-weight: 700; white-space: nowrap;
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    cursor: pointer;
+  }
+  .pill.active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .pill .cnt {
+    font-family: 'JetBrains Mono', 'Pretendard', monospace;
+    font-weight: 800;
+  }
+
+  /* Controls */
+  .controls {
+    display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+    margin-bottom: 10px;
+  }
+  .search-box {
+    flex: 1 1 180px; min-width: 0;
+    position: relative;
+  }
+  .search-box input {
+    width: 100%;
+    padding: 8px 11px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13px;
+    font-family: inherit;
+  }
+  .seg {
+    display: inline-flex;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 2px;
+  }
+  .seg button {
+    border: 0; background: transparent; padding: 6px 10px; font-size: 12px; border-radius: 7px; color: var(--muted);
+  }
+  .seg button.active {
+    background: var(--accent); color: #fff;
+  }
+  @media (prefers-color-scheme: dark) {
+    .seg button.active { color: #0b1220; }
+  }
+
+  .view-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0px, calc(100% - 340px)) auto;
+    align-items: stretch; width: 100%;
+  }
+  #viewTabs {
+    display: grid; min-width: 0; grid-template-columns: 1.25fr 1.1fr .65fr; margin-right: 12px;
+  }
+  #viewTabs button { min-width: 0; padding: 5px 2px; min-height: 38px; justify-content: center;
+    white-space: nowrap; font-size: clamp(11px, 3.2vw, 13px); letter-spacing: -.02em; }
+  .view-actions .reset-action {
+    grid-column: 3; min-height: 44px; padding: 5px 9px; justify-content: center; white-space: nowrap;
+    font-size: clamp(11px, 3.2vw, 13px); border-color: var(--danger-soft);
+  }
+  .matrix-room-toggle {
+    display: flex; justify-content: space-between; gap: 8px; align-items: center;
+    width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: 11px 11px 0 0;
+    background: transparent; color: inherit; font-size: inherit; font-weight: inherit; overflow-wrap: anywhere;
+  }
+  .matrix-room-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .matrix-room-toggle .fold-indicator { margin-left: 4px; }
+
+  /* Inline confirm banner */
+  .confirm-bar {
+    display: none;
+    background: var(--warn-soft);
+    border: 1px solid var(--warn);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  }
+  .confirm-bar.show { display: flex; }
+
+  /* Room Cards */
+  .room-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    margin-bottom: 10px;
+    overflow: hidden;
+    box-shadow: var(--shadow);
+  }
+  .room-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 12px;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    gap: 8px;
+  }
+  .room-title {
+    display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 15px;
+    min-width: 0;
+  }
+  .room-meta {
+    font-size: 12px; color: var(--muted); font-weight: 600;
+    font-family: 'JetBrains Mono', 'Pretendard', monospace;
+    white-space: nowrap;
+  }
+  .room-body.collapsed { display: none; }
+
+  .member-row {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .member-row:last-child { border-bottom: 0; }
+  .member-info {
+    display: flex; align-items: center; gap: 6px; min-width: 96px;
+  }
+  .member-name {
+    font-weight: 700; font-size: 14px; cursor: pointer;
+  }
+  .badge-leader {
+    font-size: 10px; font-weight: 800;
+    background: var(--warn-soft); color: var(--warn);
+    padding: 2px 5px; border-radius: 4px;
+  }
+  .badge-duty {
+    font-size: 11px; font-weight: 700;
+    background: var(--purple-soft); color: var(--purple);
+    padding: 2px 6px; border-radius: 5px;
+  }
+
+  .status-btns {
+    display: flex; gap: 4px; flex-wrap: wrap;
+  }
+  .st-btn {
+    padding: 5px 8px;
+    font-size: 12px; font-weight: 700;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--muted);
+  }
+  .st-btn.on-없음 { background: var(--slate-soft); color: var(--text); border-color: var(--slate); }
+  .st-btn.on-외출 { background: var(--teal-soft); color: var(--teal); border-color: var(--teal); }
+  .st-btn.on-외박 { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
+  .st-btn.on-휴가 { background: var(--danger-soft); color: var(--danger); border-color: var(--danger); }
+  .st-btn.on-근무 { background: var(--purple-soft); color: var(--purple); border-color: var(--purple); }
+  .st-btn.on-취침 { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+
+  /* Compact room-grouped checklist */
+  .matrix-nav {
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px; margin-bottom: 10px;
+  }
+  .matrix-nav button {
+    width: 100%; min-width: 0; min-height: 36px;
+    justify-content: center; text-align: center; overflow-wrap: anywhere;
+    padding: 4px 3px; font-size: 12px; line-height: 1.15;
+    color: var(--accent); background: var(--surface);
+  }
+  .matrix-room {
+    width: 100%; margin-bottom: 12px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; box-shadow: var(--shadow);
+    scroll-margin-top: 14px;
+  }
+  .matrix-room-title {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; margin: 0; padding: 8px 10px;
+    border-radius: 11px 11px 0 0; background: var(--accent-soft);
+    color: var(--accent); font-size: 14px; overflow-wrap: anywhere;
+  }
+  .matrix-room-count { white-space: nowrap; font-size: 12px; }
+  .matrix-room-overview { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px;
+    padding: 5px 8px; border-bottom: 1px solid var(--border); }
+  .room-status-chip { border-radius: 5px; padding: 1px 5px; font-size: 11px;
+    font-weight: 700; white-space: nowrap; color: var(--muted); background: var(--surface-2); }
+  .room-status-chip.c-외출 { color: var(--teal); background: var(--teal-soft); }
+  .room-status-chip.c-외박 { color: var(--warn); background: var(--warn-soft); }
+  .room-status-chip.c-휴가 { color: var(--danger); background: var(--danger-soft); }
+  .room-status-chip.c-근무 { color: var(--purple); background: var(--purple-soft); }
+  .room-status-chip.c-취침 { color: var(--accent); background: var(--accent-soft); }
+  table.matrix { width: 100%; table-layout: fixed; border-collapse: collapse; }
+  table.matrix col.matrix-name-width { width: 25%; }
+  table.matrix th, table.matrix td {
+    padding: 0; text-align: center; border-bottom: 1px solid var(--border);
+  }
+  table.matrix th {
+    padding: 6px 0; white-space: nowrap; background: var(--surface-2);
+    color: var(--muted); font-weight: 700; font-size: clamp(10px, 3.25vw, 13px);
+  }
+  table.matrix .col-name {
+    text-align: left; padding-left: 7px; border-right: 1px solid var(--border);
+  }
+  table.matrix tbody tr:nth-child(even) { background: var(--surface-2); }
+  table.matrix tbody tr:last-child td { border-bottom: 0; }
+  .matrix-person {
+    display: block; width: 100%; min-height: 44px; border: 0; background: none;
+    text-align: left; overflow-wrap: anywhere; padding: 4px 3px 4px 0;
+    font-size: clamp(12px, 3.4vw, 15px); line-height: 1.25;
+  }
+  .matrix-duty { display: block; color: var(--purple); font-size: 10px; font-weight: 600; }
+  .dot-btn {
+    display: flex; align-items: center; justify-content: center;
+    width: 100%; min-height: 44px; border: 0; border-radius: 0;
+    padding: 0; background: transparent;
+  }
+  .dot-btn span {
+    width: min(25px, calc(100% - 6px)); aspect-ratio: 1;
+    display: grid; place-items: center; border-radius: 6px;
+    border: 1px solid var(--border); background: var(--surface);
+    font-size: 15px; font-weight: 800; line-height: 1;
+  }
+  .dot-btn.on span { border-color: currentColor; }
+  .dot-btn.c-없음 span { background: var(--slate-soft); color: var(--slate); }
+  .dot-btn.c-외출 span { background: var(--teal-soft); color: var(--teal); }
+  .dot-btn.c-외박 span { background: var(--warn-soft); color: var(--warn); }
+  .dot-btn.c-휴가 span { background: var(--danger-soft); color: var(--danger); }
+  .dot-btn.c-근무 span { background: var(--purple-soft); color: var(--purple); }
+  .dot-btn.c-취침 span { background: var(--accent-soft); color: var(--accent); }
+  .matrix-nav button:focus-visible, .matrix button:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: -2px;
+  }
+
+  /* Panels (Manage / Memo / Log) */
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 12px;
+    box-shadow: var(--shadow);
+  }
+  .panel h3 { margin: 0 0 10px; font-size: 15px; }
+  .form-row {
+    display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px;
+  }
+  .form-row input, .form-row select, textarea {
+    padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--surface-2); color: var(--text); font-family: inherit; font-size: 13px;
+  }
+  textarea { width: 100%; min-height: 76px; resize: vertical; }
+
+  .log-item {
+    padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 12px;
+    display: flex; justify-content: space-between; gap: 8px;
+  }
+  .log-item:last-child { border-bottom: 0; }
+  .log-time { color: var(--muted); font-family: 'JetBrains Mono', monospace; white-space: nowrap; }
+
+  /* Modal */
+  .modal-bg {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45);
+    z-index: 50; align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal-bg.show { display: flex; }
+  .modal {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 16px; width: 100%; max-width: 380px;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.25);
+  }
+  .modal h3 { margin: 0 0 10px; font-size: 16px; }
+  .duty-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="brand">
+      <h1>생활관 인원 현황</h1>
+      <span class="stamp" id="nowStamp">--:--</span>
+    </div>
+    <div class="top-actions">
+      <button class="btn-sm btn-primary" id="btnQuickAdd">+ 인원 추가</button>
+      <button class="btn-sm" id="btnExportXlsx">표 저장(.xlsx)</button>
+    </div>
+  </div>
+
+  <!-- Sticky Summary Board -->
+  <div class="board">
+    <div class="kpi-grid">
+      <div class="kpi kpi-total">
+        <div class="lbl">총원</div>
+        <div class="val" id="kTotal">0</div>
+      </div>
+      <div class="kpi kpi-present">
+        <div class="lbl">현원</div>
+        <div class="val" id="kPresent">0</div>
+      </div>
+      <div class="kpi kpi-absent">
+        <div class="lbl">사고자(휴가·외박)</div>
+        <div class="val" id="kAbsent">0</div>
+      </div>
+      <div class="kpi kpi-none">
+        <div class="lbl">합계(없음)</div>
+        <div class="val" id="kNone">0</div>
+      </div>
+    </div>
+    <div class="status-strip" id="statusStrip"></div>
+  </div>
+
+  <!-- View & Filter Controls -->
+  <div class="controls">
+    <div class="view-actions">
+      <div class="seg" id="viewTabs">
+        <button class="active" data-view="matrix">전체 체크표</button>
+        <button data-view="manage">인원·메모</button>
+        <button data-view="logs">기록</button>
+      </div>
+      <button type="button" id="btnResetAsk" class="btn-sm btn-danger reset-action"
+        aria-controls="confirmBar" aria-expanded="false">전체초기화</button>
+    </div>
+    <div class="search-box">
+      <input type="text" id="searchInput" placeholder="이름 또는 생활실 검색...">
+    </div>
+  </div>
+
+  <div class="confirm-bar" id="confirmBar">
+    <span><strong>전체 인원 상태를 '없음'으로 초기화</strong>할까요? (휴가·외박 포함 모두 초기화됩니다)</span>
+    <div style="display:flex; gap:6px;">
+      <button class="btn-sm" id="btnResetCancel">취소</button>
+      <button class="btn-sm btn-danger" id="btnResetDo">초기화 실행</button>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <div id="mainContent"></div>
+</div>
+
+<!-- Duty / Member Detail Modal -->
+<div class="modal-bg" id="dutyModal">
+  <div class="modal">
+    <h3 id="dutyModalTitle">근무 세부 구분</h3>
+    <div class="duty-grid" id="dutyGrid"></div>
+    <div class="form-row">
+      <input type="text" id="dutyCustom" placeholder="직접 입력 (예: 위병소)" style="flex:1;">
+      <button class="btn-primary btn-sm" id="dutyCustomSave">적용</button>
+    </div>
+    <div style="display:flex; justify-content:flex-end;">
+      <button class="btn-sm" id="dutyModalClose">닫기</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="addModal">
+  <div class="modal">
+    <h3>인원 추가</h3>
+    <div class="form-row">
+      <select id="addRoomSelect" style="flex:1;"></select>
+    </div>
+    <div class="form-row">
+      <textarea id="addNamesInput" placeholder="이름 입력 (여러 명은 쉼표나 줄바꿈으로 구분)&#10;예: 홍길동, 김철수" style="min-height:68px;"></textarea>
+    </div>
+    <div style="display:flex; justify-content:flex-end; gap:6px; margin-top:8px;">
+      <button class="btn-sm" id="addModalClose">취소</button>
+      <button class="btn-sm btn-primary" id="addModalSave">추가</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="memberModal">
+  <div class="modal">
+    <h3 id="memberModalTitle">인원 설정</h3>
+    <div class="form-row">
+      <input type="text" id="editName" placeholder="이름" style="flex:1;">
+    </div>
+    <div class="form-row">
+      <select id="editRoom" style="flex:1;"></select>
+    </div>
+    <div class="form-row" style="align-items:center; justify-content:space-between;">
+      <label style="display:flex; align-items:center; gap:6px; font-weight:600;">
+        <input type="checkbox" id="editLeader"> 생활실장 지정
+      </label>
+      <button class="btn-sm btn-danger" id="btnDeleteMember">인원 삭제</button>
+    </div>
+    <div style="display:flex; justify-content:flex-end; gap:6px; margin-top:10px;">
+      <button class="btn-sm" id="memberModalClose">취소</button>
+      <button class="btn-sm btn-primary" id="memberModalSave">저장</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="deleteRoomModal">
+  <div class="modal">
+    <h3>생활실 삭제</h3>
+    <p id="deleteRoomDesc" style="margin:6px 0 12px; font-size:13px; color:var(--muted);"></p>
+    <div style="display:flex; justify-content:flex-end; gap:6px;">
+      <button class="btn-sm" id="deleteRoomCancel">취소</button>
+      <button class="btn-sm btn-danger" id="deleteRoomConfirm">삭제</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const STATUSES = ['없음', '외출', '외박', '휴가', '근무', '취침'];
+  const DUTIES = ['행정실', '상황근무', '통제실', '식당', '당직', '기타'];
+
+  const K_ROOMS = 'dorm_rooms_v1';
+  const K_MEMBERS = 'dorm_members_v1';
+  const K_LOGS = 'dorm_logs_v1';
+  const K_MEMO = 'dorm_memo_v1';
+
+  const DEFAULT_ROOMS = Array.from({ length: 10 }, (_, i) => ({
+    id: 'r' + (i + 1),
+    name: (i + 1) + '생활실'
+  }));
+
+  const DEFAULT_MEMBERS = [];
+
+  function loadJSON(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch { return fallback; }
+  }
+
+  let rooms = loadJSON(K_ROOMS, DEFAULT_ROOMS);
+  let members = loadJSON(K_MEMBERS, DEFAULT_MEMBERS);
+  const DEFAULT_LOGS = [];
+  let logs = loadJSON(K_LOGS, DEFAULT_LOGS);
+  let memo = localStorage.getItem(K_MEMO) || '';
+
+  let view = 'matrix';
+  let statusFilter = '전체';
+  let searchQuery = '';
+  const collapsedRooms = new Set();
+  let activeDutyMemberId = null;
+  let activeEditMemberId = null;
+  let activeDeleteRoomId = null;
+  function openDeleteRoomModal(roomId) {
+    const r = rooms.find(x => x.id === roomId);
+    if (!r) return;
+    activeDeleteRoomId = roomId;
+    const cnt = members.filter(m => m.roomId === roomId).length;
+    document.getElementById('deleteRoomDesc').textContent = cnt > 0
+      ? `'${r.name}'을(를) 삭제할까요? 소속 인원 ${cnt}명도 함께 삭제됩니다.`
+      : `빈 생활실 '${r.name}'을(를) 삭제할까요?`;
+    document.getElementById('deleteRoomModal').classList.add('show');
+  }
+
+  function saveRooms() { localStorage.setItem(K_ROOMS, JSON.stringify(rooms)); }
+  function saveMembers() { localStorage.setItem(K_MEMBERS, JSON.stringify(members)); }
+  function saveLogs() { localStorage.setItem(K_LOGS, JSON.stringify(logs.slice(0, 60))); }
+  function saveMemo() { localStorage.setItem(K_MEMO, memo); }
+
+  function nowStr() {
+    const d = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    return `${pad(d.getMonth()+1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function addLog(text) {
+    logs.unshift({ time: nowStr(), text });
+    if (logs.length > 60) logs.length = 60;
+    saveLogs();
+  }
+
+  function computeStats(list) {
+    const c = { '없음': 0, '외출': 0, '외박': 0, '휴가': 0, '근무': 0, '취침': 0 };
+    list.forEach(m => { c[m.status] = (c[m.status] || 0) + 1; });
+    const total = list.length;
+    const absent = c['휴가'] + c['외박'];
+    const present = total - absent;
+    const none = present - c['외출'] - c['근무'] - c['취침'];
+    return { total, present, absent, none, counts: c };
+  }
+
+  function statusLabel(status, duty) {
+    return status + (duty ? `(${duty})` : '');
+  }
+
+  function setStatus(memberId, newStatus, duty = '') {
+    const m = members.find(x => x.id === memberId);
+    if (!m) return;
+    if (newStatus === '근무' && !duty) {
+      activeDutyMemberId = memberId;
+      openDutyModal(m);
+      return;
+    }
+    const oldStatus = m.status;
+    const oldDuty = m.duty || '';
+    const newDuty = newStatus === '근무' ? duty : '';
+    if (oldStatus === newStatus && oldDuty === newDuty) return;
+    m.status = newStatus;
+    m.duty = newDuty;
+    saveMembers();
+    addLog(`${m.name}: ${statusLabel(oldStatus, oldDuty)} → ${statusLabel(m.status, m.duty)}`);
+    render();
+  }
+
+
+  function openDutyModal(m) {
+    document.getElementById('dutyModalTitle').textContent = `${m.name} · 근무 세부 구분`;
+    const grid = document.getElementById('dutyGrid');
+    grid.innerHTML = '';
+    DUTIES.forEach(d => {
+      const btn = document.createElement('button');
+      btn.textContent = d;
+      btn.onclick = () => {
+        closeDutyModal();
+        setStatus(m.id, '근무', d);
+      };
+      grid.appendChild(btn);
+    });
+    document.getElementById('dutyCustom').value = m.duty || '';
+    document.getElementById('dutyModal').classList.add('show');
+  }
+  function closeDutyModal() {
+    document.getElementById('dutyModal').classList.remove('show');
+  }
+
+  function openMemberModal(memberId) {
+    const m = members.find(x => x.id === memberId);
+    if (!m) return;
+    activeEditMemberId = memberId;
+    document.getElementById('memberModalTitle').textContent = `${m.name} 설정`;
+    document.getElementById('editName').value = m.name;
+    const sel = document.getElementById('editRoom');
+    sel.innerHTML = '';
+    rooms.forEach(r => {
+      const opt = document.createElement('option');
+      opt.value = r.id; opt.textContent = r.name;
+      if (r.id === m.roomId) opt.selected = true;
+      sel.appendChild(opt);
+    });
+    document.getElementById('editLeader').checked = !!m.leader;
+    document.getElementById('memberModal').classList.add('show');
+  }
+  function closeMemberModal() {
+    document.getElementById('memberModal').classList.remove('show');
+  }
+
+  function filteredMembers() {
+    const q = searchQuery.trim().toLowerCase();
+    return members.filter(m => {
+      if (statusFilter !== '전체' && m.status !== statusFilter) return false;
+      if (!q) return true;
+      const room = rooms.find(r => r.id === m.roomId);
+      const roomName = room ? room.name.toLowerCase() : '';
+      return m.name.toLowerCase().includes(q) || roomName.includes(q);
+    });
+  }
+
+  function renderSummary() {
+    document.getElementById('nowStamp').textContent = nowStr();
+    const s = computeStats(members);
+    document.getElementById('kTotal').textContent = s.total;
+    document.getElementById('kPresent').textContent = s.present;
+    document.getElementById('kAbsent').textContent = s.absent;
+    document.getElementById('kNone').textContent = s.none;
+
+    const strip = document.getElementById('statusStrip');
+    strip.innerHTML = '';
+    const items = [['전체', s.total], ...STATUSES.map(st => [st, s.counts[st]])];
+    items.forEach(([label, count]) => {
+      const el = document.createElement('button');
+      el.className = 'pill' + (statusFilter === label ? ' active' : '');
+      el.innerHTML = `<span>${label}</span><span class="cnt">${count}</span>`;
+      el.onclick = () => { statusFilter = label; render(); };
+      strip.appendChild(el);
+    });
+  }
+
+  const roomOrder = new Intl.Collator('ko', { numeric: true, sensitivity: 'base' });
+  const nameOrder = new Intl.Collator('ko', { sensitivity: 'base' });
+  const sortedRooms = list => [...list].sort((a, b) => roomOrder.compare(a.name, b.name));
+  const sortedPeople = list => [...list].sort((a, b) => nameOrder.compare(a.name, b.name));
+
+  function renderMatrix(container) {
+    const list = filteredMembers();
+    if (!list.length) {
+      const empty = document.createElement('p');
+      empty.className = 'panel';
+      empty.textContent = '표시할 인원이 없습니다. \'인원·메모\' 탭에서 인원을 추가하거나 JSON 백업을 불러오세요.';
+      container.appendChild(empty);
+      return;
+    }
+
+    const byRoom = new Map();
+    list.forEach(m => {
+      if (!byRoom.has(m.roomId)) byRoom.set(m.roomId, []);
+      byRoom.get(m.roomId).push(m);
+    });
+    const groups = sortedRooms(rooms)
+      .filter(r => byRoom.has(r.id))
+      .map(r => ({ key: r.id, name: r.name, people: byRoom.get(r.id), all: members.filter(m => m.roomId === r.id) }));
+    const knownRooms = new Set(rooms.map(r => r.id));
+    const unassigned = list.filter(m => !knownRooms.has(m.roomId));
+    if (unassigned.length) groups.push({ key: null, name: '미배정', people: unassigned, all: members.filter(m => !knownRooms.has(m.roomId)) });
+
+    const nav = document.createElement('nav');
+    nav.className = 'matrix-nav';
+    nav.setAttribute('aria-label', '생활실 바로가기');
+    if (groups.length > 1) container.appendChild(nav);
+
+    groups.forEach(({ key, name, people, all }, idx) => {
+      const section = document.createElement('section');
+      section.className = 'matrix-room';
+      const heading = document.createElement('h2');
+      heading.id = 'matrix-room-title-' + idx;
+      heading.className = 'matrix-room-title';
+      heading.style.padding = '0';
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'matrix-room-toggle';
+      toggle.setAttribute('aria-expanded', String(!collapsedRooms.has(key)));
+      toggle.setAttribute('aria-controls', 'matrix-room-table-' + idx);
+      const roomName = document.createElement('span');
+      roomName.textContent = name;
+      toggle.appendChild(roomName);
+      const count = document.createElement('span');
+      count.className = 'matrix-room-count';
+      count.textContent = people.length === all.length ? all.length + '명' : `표시 ${people.length}/${all.length}명`;
+      const fold = document.createElement('span');
+      fold.className = 'fold-indicator';
+      fold.setAttribute('aria-hidden','true');
+      count.appendChild(fold);
+      toggle.appendChild(count);
+      heading.appendChild(toggle);
+      section.setAttribute('aria-labelledby', heading.id);
+      section.appendChild(heading);
+
+      const overview = document.createElement('div');
+      overview.className = 'matrix-room-overview';
+      overview.setAttribute('aria-label', '생활실 전체 상태 요약');
+      const counts = computeStats(all).counts;
+      const active = ['외박', '휴가', '외출', '근무', '취침'].filter(st => counts[st] > 0);
+      const addChip = (label, status) => {
+        const chip = document.createElement('span');
+        chip.className = 'room-status-chip' + (status ? ' c-' + status : '');
+        chip.textContent = label;
+        overview.appendChild(chip);
+      };
+      if (!active.length) addChip('모두 없음');
+      else active.forEach(st => addChip(`${st} ${counts[st]}명`, st));
+      section.appendChild(overview);
+
+      if (groups.length > 1) {
+        const jump = document.createElement('button');
+        jump.type = 'button';
+        jump.textContent = name;
+        jump.onclick = () => section.scrollIntoView({ block: 'start' });
+        nav.appendChild(jump);
+      }
+
+      const table = document.createElement('table');
+      table.className = 'matrix';
+      table.id = 'matrix-room-table-' + idx;
+      const updateFold = () => {
+        const closed = collapsedRooms.has(key);
+        table.hidden = closed;
+        toggle.setAttribute('aria-expanded', String(!closed));
+        fold.textContent = closed ? '▸' : '▾';
+      };
+      updateFold();
+      toggle.onclick = () => {
+        if (collapsedRooms.has(key)) collapsedRooms.delete(key);
+        else collapsedRooms.add(key);
+        updateFold();
+      };
+      table.setAttribute('aria-labelledby', heading.id);
+      table.innerHTML = `
+        <colgroup><col class="matrix-name-width"><col span="${STATUSES.length}"></colgroup>
+        <thead><tr><th class="col-name" scope="col">이름</th>
+        ${STATUSES.map(st => `<th scope="col">${st}</th>`).join('')}
+        </tr></thead><tbody></tbody>
+      `;
+      const tbody = table.querySelector('tbody');
+      sortedPeople(people).forEach(m => {
+        const tr = document.createElement('tr');
+        const nm = document.createElement('td');
+        nm.className = 'col-name';
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.className = 'matrix-person';
+        edit.textContent = m.name + (m.leader ? ' ★' : '');
+        edit.setAttribute('aria-label', m.name + ' 정보 수정');
+        edit.onclick = () => openMemberModal(m.id);
+        if (m.status === '근무' && m.duty) {
+          const duty = document.createElement('span');
+          duty.className = 'matrix-duty';
+          duty.textContent = m.duty;
+          edit.appendChild(duty);
+        }
+        nm.appendChild(edit);
+        tr.appendChild(nm);
+
+        STATUSES.forEach(st => {
+          const td = document.createElement('td');
+          const b = document.createElement('button');
+          const selected = m.status === st;
+          b.type = 'button';
+          b.className = 'dot-btn' + (selected ? ` on c-${st}` : '');
+          b.setAttribute('aria-label', `${m.name} · ${st}`);
+          b.setAttribute('aria-pressed', String(selected));
+          const mark = document.createElement('span');
+          mark.setAttribute('aria-hidden', 'true');
+          mark.textContent = selected ? '✓' : '';
+          b.appendChild(mark);
+          b.onclick = () => setStatus(m.id, st);
+          td.appendChild(b);
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+      section.appendChild(table);
+      container.appendChild(section);
+    });
+  }
+
+  // ---- 명단/데이터 JSON 백업 · 복원 ----
+  let pendingImport = null;
+
+  const IMPORT_STATUSES = STATUSES;
+
+  function exportDataJSON() {
+    const payload = {
+      app: 'dorm-headcount',
+      format: 1,
+      appVersion: '1.9',
+      exportedAt: new Date().toISOString(),
+      rooms: rooms,
+      members: members,
+      memo: memo,
+      logs: logs
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const fname = '생활관_데이터백업_' + new Date().toISOString().slice(0, 10) + '.json';
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fname;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    addLog(`데이터 JSON 내보내기 (생활실 ${rooms.length}개, 인원 ${members.length}명)`);
+  }
+
+  function normalizeImportData(raw) {
+    if (Array.isArray(raw)) raw = { members: raw };
+    if (!raw || typeof raw !== 'object') return null;
+    const srcRooms = Array.isArray(raw.rooms) ? raw.rooms : null;
+    const srcMembers = Array.isArray(raw.members) ? raw.members : null;
+    if (!srcMembers) return null;
+
+    const newRooms = [];
+    const seenRoom = new Set();
+    (srcRooms || DEFAULT_ROOMS).forEach((r, i) => {
+      if (!r || typeof r !== 'object') return;
+      let id = r.id == null ? '' : String(r.id).trim();
+      if (!id || seenRoom.has(id)) id = 'r' + (i + 1) + Math.random().toString(36).slice(2, 5);
+      if (seenRoom.has(id)) return;
+      seenRoom.add(id);
+      const name = String(r.name == null ? '' : r.name).trim().slice(0, 40);
+      newRooms.push({ id, name: name || (newRooms.length + 1) + '생활실' });
+    });
+    if (!newRooms.length) {
+      DEFAULT_ROOMS.forEach(r => { newRooms.push({ id: r.id, name: r.name }); seenRoom.add(r.id); });
+    }
+
+    const newMembers = [];
+    const seenMember = new Set();
+    srcMembers.forEach((m, i) => {
+      if (!m || typeof m !== 'object') return;
+      const name = String(m.name == null ? '' : m.name).trim().slice(0, 40);
+      if (!name) return;
+      let roomId = m.roomId == null ? '' : String(m.roomId);
+      if (!seenRoom.has(roomId)) roomId = newRooms[0].id;
+      const status = IMPORT_STATUSES.includes(m.status) ? m.status : '없음';
+      let id = m.id == null ? '' : String(m.id);
+      if (!id || seenMember.has(id)) id = 'm' + Date.now() + i + Math.random().toString(36).slice(2, 6);
+      seenMember.add(id);
+      newMembers.push({
+        id,
+        name,
+        roomId,
+        status,
+        duty: status === '근무' ? String(m.duty == null ? '' : m.duty).trim().slice(0, 30) : '',
+        leader: !!m.leader
+      });
+    });
+
+    const srcLogs = Array.isArray(raw.logs) ? raw.logs : [];
+    const newLogs = srcLogs
+      .filter(l => l && typeof l === 'object' && typeof l.text === 'string')
+      .slice(0, 60)
+      .map(l => ({ time: String(l.time == null ? '' : l.time).slice(0, 20), text: String(l.text).slice(0, 200) }));
+
+    return {
+      rooms: newRooms,
+      members: newMembers,
+      memo: typeof raw.memo === 'string' ? raw.memo : '',
+      logs: newLogs
+    };
+  }
+
+  function readDataJSON(file) {
+    const msg = document.getElementById('importMsg');
+    const bar = document.getElementById('importConfirm');
+    const summary = document.getElementById('importSummary');
+    const showError = text => {
+      if (bar) bar.classList.remove('show');
+      if (msg) { msg.textContent = text; msg.hidden = false; }
+    };
+    const reader = new FileReader();
+    reader.onerror = () => showError('파일을 읽지 못했습니다. 다시 시도해 주세요.');
+    reader.onload = () => {
+      let parsed = null;
+      try {
+        parsed = JSON.parse(String(reader.result || ''));
+      } catch {
+        parsed = null;
+      }
+      const data = normalizeImportData(parsed);
+      if (!data) {
+        showError('불러올 수 없는 파일입니다. 이 앱에서 내보낸 .json 파일인지 확인해 주세요.');
+        return;
+      }
+      pendingImport = data;
+      if (msg) { msg.hidden = true; msg.textContent = ''; }
+      if (summary) {
+        summary.textContent = `생활실 ${data.rooms.length}개, 인원 ${data.members.length}명을 불러올까요? 지금 기기의 명단·상태·메모·기록은 모두 이 파일 내용으로 바뀝니다.`;
+      }
+      if (bar) {
+        bar.classList.add('show');
+        const cancelBtn = document.getElementById('importCancel');
+        if (cancelBtn) cancelBtn.focus();
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+  }
+
+  function applyImport() {
+    if (!pendingImport) return;
+    const roomsBefore = rooms.length;
+    rooms = pendingImport.rooms;
+    members = pendingImport.members;
+    memo = pendingImport.memo;
+    logs = pendingImport.logs;
+    saveRooms();
+    saveMembers();
+    saveMemo();
+    saveLogs();
+    pendingImport = null;
+    statusFilter = '전체';
+    searchQuery = '';
+    const si = document.getElementById('searchInput');
+    if (si) si.value = '';
+    collapsedRooms.clear();
+    addLog(`데이터 불러오기 (생활실 ${roomsBefore}개 → ${rooms.length}개, 인원 ${members.length}명)`);
+    render();
+  }
+
+  function renderManage(container) {
+    // 1. Add member (single or bulk)
+    const p1 = document.createElement('div');
+    p1.className = 'panel';
+    p1.innerHTML = `<h3>인원 추가 (여러 명은 쉼표나 줄바꿈 구분)</h3>`;
+    const row1 = document.createElement('div');
+    row1.className = 'form-row';
+    const sel = document.createElement('select');
+    rooms.forEach(r => {
+      const o = document.createElement('option');
+      o.value = r.id; o.textContent = r.name;
+      sel.appendChild(o);
+    });
+    const ta = document.createElement('textarea');
+    ta.placeholder = '예: 홍길동, 김철수 또는 한 줄에 한 명씩';
+    ta.style.minHeight = '54px';
+    const btnAdd = document.createElement('button');
+    btnAdd.className = 'btn-primary btn-sm';
+    btnAdd.textContent = '추가하기';
+    btnAdd.onclick = () => {
+      const names = ta.value.split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
+      if (!names.length) return;
+      names.forEach(name => {
+        members.push({
+          id: 'm' + Date.now() + Math.random().toString(36).slice(2, 6),
+          name, roomId: sel.value, status: '없음', duty: '', leader: false
+        });
+      });
+      saveMembers();
+      addLog(`인원 ${names.length}명 추가 (${rooms.find(r=>r.id===sel.value)?.name || ''})`);
+      ta.value = '';
+      render();
+    };
+    row1.appendChild(sel);
+    row1.appendChild(btnAdd);
+    p1.appendChild(row1);
+    p1.appendChild(ta);
+    container.appendChild(p1);
+
+    // 2. Room management
+    const p2 = document.createElement('div');
+    p2.className = 'panel';
+    p2.innerHTML = `<h3>생활실 관리</h3>`;
+    const rRow = document.createElement('div');
+    rRow.className = 'form-row';
+    const rIn = document.createElement('input');
+    rIn.placeholder = '새 생활실 이름 (예: 11생활실)';
+    rIn.style.flex = '1';
+    const rAdd = document.createElement('button');
+    rAdd.className = 'btn-sm btn-primary';
+    rAdd.textContent = '생활실 추가';
+    rAdd.onclick = () => {
+      const name = rIn.value.trim();
+      if (!name) return;
+      rooms.push({ id: 'r' + Date.now() + Math.random().toString(36).slice(2, 5), name });
+      saveRooms();
+      addLog(`생활실 추가 (${name})`);
+      rIn.value = '';
+      render();
+    };
+    rRow.appendChild(rIn);
+    rRow.appendChild(rAdd);
+    p2.appendChild(rRow);
+
+    const rList = document.createElement('div');
+    rList.style.cssText = 'display:flex; flex-direction:column; gap:6px; margin-top:8px;';
+    rooms.forEach(r => {
+      const cnt = members.filter(m => m.roomId === r.id).length;
+      const item = document.createElement('div');
+      item.style.cssText = 'display:flex; align-items:center; justify-content:space-between; padding:6px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2);';
+      const label = document.createElement('span');
+      label.style.fontWeight = '600';
+      label.textContent = `${r.name} (${cnt}명)`;
+      const delBtn = document.createElement('button');
+      delBtn.className = 'btn-sm btn-danger';
+      delBtn.textContent = '삭제';
+      delBtn.onclick = () => openDeleteRoomModal(r.id);
+      item.appendChild(label);
+      item.appendChild(delBtn);
+      rList.appendChild(item);
+    });
+    p2.appendChild(rList);
+    container.appendChild(p2);
+
+    // 3. Special memo
+    const p3 = document.createElement('div');
+    p3.className = 'panel';
+    p3.innerHTML = `<h3>특이사항 메모</h3>`;
+    const mTa = document.createElement('textarea');
+    mTa.value = memo;
+    mTa.placeholder = '생활관 전체 특이사항, 인수인계 사항을 적어두세요.';
+    mTa.oninput = () => { memo = mTa.value; saveMemo(); };
+    p3.appendChild(mTa);
+    container.appendChild(p3);
+
+    // 4. JSON 백업 / 복원 (명단·데이터 내보내기 & 불러오기)
+    const p4 = document.createElement('div');
+    p4.className = 'panel';
+    p4.innerHTML = `<h3>명단·데이터 백업 (JSON)</h3>`;
+    const p4note = document.createElement('p');
+    p4note.style.cssText = 'margin:0 0 10px; font-size:12px; color:var(--muted);';
+    p4note.textContent = '생활실·인원·현재 상태·메모·기록을 한 파일로 저장합니다. 다른 기기에서 불러오면 그대로 이어서 쓸 수 있습니다.';
+    p4.appendChild(p4note);
+
+    const p4row = document.createElement('div');
+    p4row.className = 'form-row';
+
+    const btnExportJson = document.createElement('button');
+    btnExportJson.type = 'button';
+    btnExportJson.className = 'btn-primary btn-sm';
+    btnExportJson.textContent = '내보내기(.json)';
+    btnExportJson.onclick = exportDataJSON;
+
+    const btnImportJson = document.createElement('button');
+    btnImportJson.type = 'button';
+    btnImportJson.className = 'btn-sm';
+    btnImportJson.textContent = '불러오기(.json)';
+
+    const importInput = document.createElement('input');
+    importInput.type = 'file';
+    importInput.accept = '.json,application/json';
+    importInput.style.cssText = 'position:absolute; width:1px; height:1px; opacity:0; overflow:hidden;';
+    btnImportJson.onclick = () => { importInput.value = ''; importInput.click(); };
+    importInput.onchange = () => {
+      const file = importInput.files && importInput.files[0];
+      if (file) readDataJSON(file);
+    };
+
+    p4row.appendChild(btnExportJson);
+    p4row.appendChild(btnImportJson);
+    p4row.appendChild(importInput);
+    p4.appendChild(p4row);
+
+    const importMsg = document.createElement('p');
+    importMsg.id = 'importMsg';
+    importMsg.setAttribute('role', 'alert');
+    importMsg.hidden = true;
+    importMsg.style.cssText = 'margin:8px 0 0; font-size:12px; color:var(--danger);';
+    p4.appendChild(importMsg);
+
+    const importConfirm = document.createElement('div');
+    importConfirm.id = 'importConfirm';
+    importConfirm.className = 'confirm-bar';
+    importConfirm.setAttribute('role', 'group');
+    importConfirm.setAttribute('aria-label', '데이터 불러오기 확인');
+    const importSummary = document.createElement('span');
+    importSummary.id = 'importSummary';
+    const importBtns = document.createElement('div');
+    importBtns.style.cssText = 'display:flex; gap:6px;';
+    const importCancel = document.createElement('button');
+    importCancel.type = 'button';
+    importCancel.className = 'btn-sm';
+    importCancel.id = 'importCancel';
+    importCancel.textContent = '취소';
+    const importDo = document.createElement('button');
+    importDo.type = 'button';
+    importDo.className = 'btn-sm btn-primary';
+    importDo.id = 'importDo';
+    importDo.textContent = '불러오기';
+    importCancel.onclick = () => {
+      pendingImport = null;
+      importConfirm.classList.remove('show');
+    };
+    importDo.onclick = applyImport;
+    importBtns.appendChild(importCancel);
+    importBtns.appendChild(importDo);
+    importConfirm.appendChild(importSummary);
+    importConfirm.appendChild(importBtns);
+    p4.appendChild(importConfirm);
+
+    container.appendChild(p4);
+  }
+
+  function renderLogs(container) {
+    const p = document.createElement('div');
+    p.className = 'panel';
+    const head = document.createElement('div');
+    head.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;';
+    head.innerHTML = '<h3 style="margin:0">최근 변경 기록</h3>';
+    p.appendChild(head);
+    if (logs.length) {
+      const ask = document.createElement('button');
+      ask.type = 'button';
+      ask.className = 'btn-sm btn-danger';
+      ask.textContent = '기록 삭제';
+      ask.setAttribute('aria-expanded', 'false');
+      ask.setAttribute('aria-controls', 'clearHistoryConfirm');
+      head.appendChild(ask);
+
+      const confirm = document.createElement('div');
+      confirm.id = 'clearHistoryConfirm';
+      confirm.className = 'confirm-bar';
+      confirm.setAttribute('role', 'group');
+      confirm.setAttribute('aria-label', '기록 삭제 확인');
+      confirm.innerHTML = `
+        <span><strong>변경 기록을 모두 삭제할까요?</strong><br>
+        삭제한 기록은 복구할 수 없습니다. 명단, 현재 상태, 메모는 그대로 남습니다.</span>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="btn-sm">취소</button>
+          <button type="button" class="btn-sm btn-danger">삭제 확인</button>
+        </div>
+      `;
+      const [cancel, remove] = confirm.querySelectorAll('button');
+      ask.onclick = () => {
+        confirm.classList.add('show');
+        ask.setAttribute('aria-expanded', 'true');
+        cancel.focus();
+      };
+      cancel.onclick = () => {
+        confirm.classList.remove('show');
+        ask.setAttribute('aria-expanded', 'false');
+        ask.focus({ preventScroll: true });
+      };
+      confirm.onkeydown = e => { if (e.key === 'Escape') cancel.click(); };
+      const error = document.createElement('p');
+      error.setAttribute('role', 'alert');
+      error.hidden = true;
+      remove.onclick = () => {
+        if (!confirm.classList.contains('show')) return;
+        const previousLogs = logs;
+        logs = [];
+        try {
+          saveLogs();
+        } catch (e) {
+          logs = previousLogs;
+          error.textContent = '기록을 삭제하지 못했습니다. 다시 시도해 주세요.';
+          error.hidden = false;
+          return;
+        }
+        render();
+      };
+      p.appendChild(confirm);
+      p.appendChild(error);
+    }
+    if (!logs.length) {
+      const em = document.createElement('div');
+      em.style.color = 'var(--muted)';
+      em.textContent = '아직 변경 기록이 없습니다.';
+      p.appendChild(em);
+    } else {
+      logs.forEach(l => {
+        const div = document.createElement('div');
+        div.className = 'log-item';
+        div.innerHTML = `<span>${esc(l.text)}</span><span class="log-time">${esc(l.time)}</span>`;
+        p.appendChild(div);
+      });
+    }
+    container.appendChild(p);
+  }
+
+  function render() {
+    renderSummary();
+    const c = document.getElementById('mainContent');
+    c.innerHTML = '';
+    document.querySelector('.search-box').hidden = view !== 'matrix';
+    if (view === 'matrix') renderMatrix(c);
+    else if (view === 'manage') renderManage(c);
+    else if (view === 'logs') renderLogs(c);
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, ch => ({
+      '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+    }[ch]));
+  }
+
+  // Events
+  document.getElementById('searchInput').oninput = e => {
+    searchQuery = e.target.value; render();
+  };
+  document.getElementById('viewTabs').onclick = e => {
+    const btn = e.target.closest('button[data-view]');
+    if (!btn || view === btn.dataset.view) return;
+    closeResetConfirm(false);
+    view = btn.dataset.view;
+    document.querySelectorAll('#viewTabs button').forEach(b => b.classList.toggle('active', b === btn));
+    render();
+  };
+
+  document.getElementById('btnQuickAdd').onclick = () => {
+    const sel = document.getElementById('addRoomSelect');
+    sel.innerHTML = '';
+    rooms.forEach(r => {
+      const o = document.createElement('option');
+      o.value = r.id; o.textContent = r.name;
+      sel.appendChild(o);
+    });
+    document.getElementById('addNamesInput').value = '';
+    document.getElementById('addModal').classList.add('show');
+    setTimeout(() => document.getElementById('addNamesInput').focus(), 50);
+  };
+  document.getElementById('addModalClose').onclick = () => {
+    document.getElementById('addModal').classList.remove('show');
+  };
+  document.getElementById('addModalSave').onclick = () => {
+    const roomId = document.getElementById('addRoomSelect').value;
+    const names = document.getElementById('addNamesInput').value.split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
+    if (!names.length) return;
+    names.forEach(name => {
+      members.push({
+        id: 'm' + Date.now() + Math.random().toString(36).slice(2, 6),
+        name, roomId, status: '없음', duty: '', leader: false
+      });
+    });
+    saveMembers();
+    addLog(`인원 ${names.length}명 추가 (${rooms.find(r=>r.id===roomId)?.name || ''})`);
+    document.getElementById('addModal').classList.remove('show');
+    render();
+  };
+
+  const resetAsk = document.getElementById('btnResetAsk');
+  const resetConfirm = document.getElementById('confirmBar');
+  const resetCancel = document.getElementById('btnResetCancel');
+
+  function closeResetConfirm(restoreFocus = true) {
+    resetConfirm.classList.remove('show');
+    resetAsk.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) resetAsk.focus({ preventScroll: true });
+  }
+  resetAsk.onclick = () => {
+    resetConfirm.classList.add('show');
+    resetAsk.setAttribute('aria-expanded', 'true');
+    resetCancel.focus();
+  };
+  resetCancel.onclick = () => closeResetConfirm();
+  resetConfirm.onkeydown = e => {
+    if (e.key === 'Escape') closeResetConfirm();
+  };
+  document.getElementById('btnResetDo').onclick = () => {
+    members.forEach(m => { m.status = '없음'; m.duty = ''; });
+    saveMembers();
+    addLog("전체 인원 '없음'으로 일괄 초기화");
+    closeResetConfirm();
+    render();
+  };
+
+  document.getElementById('deleteRoomCancel').onclick = () => {
+    activeDeleteRoomId = null;
+    document.getElementById('deleteRoomModal').classList.remove('show');
+  };
+  document.getElementById('deleteRoomConfirm').onclick = () => {
+    if (!activeDeleteRoomId) return;
+    const r = rooms.find(x => x.id === activeDeleteRoomId);
+    rooms = rooms.filter(x => x.id !== activeDeleteRoomId);
+    members = members.filter(m => m.roomId !== activeDeleteRoomId);
+    saveRooms();
+    saveMembers();
+    if (r) addLog(`생활실 삭제 (${r.name})`);
+    collapsedRooms.delete(activeDeleteRoomId);
+    activeDeleteRoomId = null;
+    document.getElementById('deleteRoomModal').classList.remove('show');
+    render();
+  };
+
+  // Minimal zero-dependency OOXML (.xlsx) generator (ZIP Store + XML)
+  function crc32(buf) {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < buf.length; i++) {
+      c ^= buf[i];
+      for (let j = 0; j < 8; j++) c = (c >>> 1) ^ (c & 1 ? 0xEDB88320 : 0);
+    }
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  function makeZip(entries) {
+    const enc = new TextEncoder();
+    const parts = [];
+    const central = [];
+    let offset = 0;
+    entries.forEach(({ name, content }) => {
+      const nameBytes = enc.encode(name);
+      const data = typeof content === 'string' ? enc.encode(content) : content;
+      const crc = crc32(data);
+      const lh = new ArrayBuffer(30 + nameBytes.length);
+      const lv = new DataView(lh);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);
+      lv.setUint16(6, 0x0800, true);
+      lv.setUint16(8, 0, true);
+      lv.setUint16(10, 0, true);
+      lv.setUint16(12, 0, true);
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, data.length, true);
+      lv.setUint32(22, data.length, true);
+      lv.setUint16(26, nameBytes.length, true);
+      lv.setUint16(28, 0, true);
+      new Uint8Array(lh, 30).set(nameBytes);
+      parts.push(new Uint8Array(lh), data);
+
+      const ch = new ArrayBuffer(46 + nameBytes.length);
+      const cv = new DataView(ch);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0x0800, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint16(12, 0, true);
+      cv.setUint16(14, 0, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, data.length, true);
+      cv.setUint32(24, data.length, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint16(30, 0, true);
+      cv.setUint16(32, 0, true);
+      cv.setUint16(34, 0, true);
+      cv.setUint16(36, 0, true);
+      cv.setUint32(38, 0, true);
+      cv.setUint32(42, offset, true);
+      new Uint8Array(ch, 46).set(nameBytes);
+      central.push(new Uint8Array(ch));
+      offset += 30 + nameBytes.length + data.length;
+    });
+    const centralSize = central.reduce((a, b) => a + b.length, 0);
+    const eocd = new ArrayBuffer(22);
+    const ev = new DataView(eocd);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(4, 0, true);
+    ev.setUint16(6, 0, true);
+    ev.setUint16(8, entries.length, true);
+    ev.setUint16(10, entries.length, true);
+    ev.setUint32(12, centralSize, true);
+    ev.setUint32(16, offset, true);
+    ev.setUint16(20, 0, true);
+    return new Blob([...parts, ...central, new Uint8Array(eocd)], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    });
+  }
+
+  function colLetter(n) {
+    let s = '';
+    while (n > 0) {
+      const m = (n - 1) % 26;
+      s = String.fromCharCode(65 + m) + s;
+      n = Math.floor((n - 1) / 26);
+    }
+    return s;
+  }
+
+  function xmlEsc(v) {
+    return String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  document.getElementById('btnExportXlsx').onclick = () => {
+    const s = computeStats(members);
+    const excelRooms = sortedRooms(rooms);
+    const byRoom = new Map(excelRooms.map(r => [r.id, []]));
+    const unassigned = { id: Symbol('unassigned'), name: '미배정' };
+    sortedPeople(members).forEach(m => {
+      if (byRoom.has(m.roomId)) {
+        byRoom.get(m.roomId).push(m);
+      } else {
+        if (!byRoom.has(unassigned.id)) {
+          excelRooms.push(unassigned);
+          byRoom.set(unassigned.id, []);
+        }
+        byRoom.get(unassigned.id).push(m);
+      }
+    });
+
+    const cellText = m => {
+      if (!m) return '';
+      return m.name + (m.leader ? ' ★' : '');
+    };
+
+    // Style indices:
+    // 0: plain, 1: title, 2: header, 3: cell, 4: subhead
+    // 5: 없음(#E2E8F0), 6: 외출(#CCFBF1), 7: 외박(#FEF3C7), 8: 휴가(#FEE2E2), 9: 근무(#EDE9FE), 10: 취침(#DBEAFE)
+    const statusStyle = st => ({ '없음': 5, '외출': 6, '외박': 7, '휴가': 8, '근무': 9, '취침': 10 }[st] || 3);
+
+    const rowsData = [];
+    rowsData.push([{ v: `생활관 인원 현황 (${nowStr()})`, s: 1 }]);
+    rowsData.push([
+      { v: '총원', s: 2 }, { v: '현원', s: 2 }, { v: '사고자(휴가+외박)', s: 2 }, { v: '합계(없음)', s: 2 },
+      { v: '외출', s: 2 }, { v: '외박', s: 2 }, { v: '휴가', s: 2 }, { v: '근무', s: 2 }, { v: '취침', s: 2 }
+    ]);
+    rowsData.push([
+      { v: s.total, s: 3, num: true }, { v: s.present, s: 3, num: true }, { v: s.absent, s: 8, num: true }, { v: s.none, s: 5, num: true },
+      { v: s.counts['외출'], s: 6, num: true }, { v: s.counts['외박'], s: 7, num: true }, { v: s.counts['휴가'], s: 8, num: true }, { v: s.counts['근무'], s: 9, num: true }, { v: s.counts['취침'], s: 10, num: true }
+    ]);
+    rowsData.push([]);
+
+    const groups = excelRooms.length <= 10
+      ? [excelRooms.slice(0, 3), excelRooms.slice(3, 6), excelRooms.slice(6, 10)].filter(g => g.length)
+      : Array.from({ length: Math.ceil(excelRooms.length / 3) }, (_, i) => excelRooms.slice(i * 3, i * 3 + 3));
+
+    groups.forEach(group => {
+      const maxRows = Math.max(6, ...group.map(r => byRoom.get(r.id).length));
+      rowsData.push([
+        { v: '구분', s: 2 },
+        ...group.map(r => ({ v: r.name, s: 2 }))
+      ]);
+      for (let i = 0; i < maxRows; i++) {
+        rowsData.push([
+          { v: i + 1, s: 4, num: true },
+          ...group.map(r => {
+            const m = byRoom.get(r.id)[i];
+            if (!m) return { v: '', s: 3 };
+            return { v: cellText(m), s: 3 };
+          })
+        ]);
+      }
+      rowsData.push([]);
+    });
+
+    // Pad to row 30 (index 29) so the full 6-status table starts at row 30
+    while (rowsData.length < 29) rowsData.push([]);
+    rowsData.push([{ v: '생활실별 전체 인원 현황표 (1생활실~)', s: 1 }]);
+    rowsData.push([
+      { v: '생활실', s: 2 },
+      { v: '이름', s: 2 },
+      { v: '없음', s: 5 },
+      { v: '외출', s: 6 },
+      { v: '외박', s: 7 },
+      { v: '휴가', s: 8 },
+      { v: '근무', s: 9 },
+      { v: '취침', s: 10 }
+    ]);
+    const merges = [];
+    let visibleRoomIdx = 0;
+    excelRooms.forEach(r => {
+      const list = byRoom.get(r.id);
+      if (!list.length) return;
+      const isEvenRoom = (visibleRoomIdx % 2) === 1;
+      visibleRoomIdx++;
+      const startRow = rowsData.length + 1;
+      list.forEach((m, idx) => {
+        const isLast = idx === list.length - 1;
+        const b = isLast ? 8 : 0; // +8 shifts to thick-bottom-border style variant
+        const plainS = isEvenRoom ? (isLast ? 20 : 19) : (isLast ? 11 : 3);
+        const roomColS = isEvenRoom ? (isLast ? 22 : 21) : (isLast ? 24 : 23);
+        rowsData.push([
+          { v: idx === 0 ? r.name : '', s: roomColS },
+          { v: m.name + (m.leader ? ' ★' : ''), s: plainS },
+          { v: m.status === '없음' ? '없음' : '', s: m.status === '없음' ? (5 + b) : plainS },
+          { v: m.status === '외출' ? '외출' : '', s: m.status === '외출' ? (6 + b) : plainS },
+          { v: m.status === '외박' ? '외박' : '', s: m.status === '외박' ? (7 + b) : plainS },
+          { v: m.status === '휴가' ? '휴가' : '', s: m.status === '휴가' ? (8 + b) : plainS },
+          { v: m.status === '근무' ? (m.duty || '근무') : '', s: m.status === '근무' ? (9 + b) : plainS },
+          { v: m.status === '취침' ? '취침' : '', s: m.status === '취침' ? (10 + b) : plainS }
+        ]);
+      });
+      const endRow = rowsData.length;
+      if (endRow > startRow) {
+        merges.push(`A${startRow}:A${endRow}`);
+      }
+    });
+    rowsData.push([
+      { v: '합계', s: 2 },
+      { v: `${members.length}명`, s: 2 },
+      { v: s.counts['없음'], s: 5, num: true },
+      { v: s.counts['외출'], s: 6, num: true },
+      { v: s.counts['외박'], s: 7, num: true },
+      { v: s.counts['휴가'], s: 8, num: true },
+      { v: s.counts['근무'], s: 9, num: true },
+      { v: s.counts['취침'], s: 10, num: true }
+    ]);
+
+    const sheetRowsXml = rowsData.map((row, rIdx) => {
+      if (!row.length) return `<row r="${rIdx + 1}"/>`;
+      const cellsXml = row.map((c, cIdx) => {
+        const ref = colLetter(cIdx + 1) + (rIdx + 1);
+        if (c.num) {
+          return `<c r="${ref}" s="${c.s}"><v>${Number(c.v)}</v></c>`;
+        }
+        return `<c r="${ref}" t="inlineStr" s="${c.s}"><is><t>${xmlEsc(c.v)}</t></is></c>`;
+      }).join('');
+      return `<row r="${rIdx + 1}" ht="22" customHeight="1">${cellsXml}</row>`;
+    }).join('');
+
+    const mergeXml = merges.length
+      ? `<mergeCells count="${merges.length}">${merges.map(ref => `<mergeCell ref="${ref}"/>`).join('')}</mergeCells>`
+      : '';
+
+    const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <cols>
+    <col min="1" max="1" width="10" customWidth="1"/>
+    <col min="2" max="2" width="15" customWidth="1"/>
+    <col min="3" max="5" width="14" customWidth="1"/>
+    <col min="6" max="9" width="10" customWidth="1"/>
+  </cols>
+  <sheetData>${sheetRowsXml}</sheetData>
+  ${mergeXml}
+</worksheet>`;
+
+    const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <fonts count="9">
+    <font><sz val="11"/><name val="맑은 고딕"/></font>
+    <font><b/><sz val="14"/><name val="맑은 고딕"/></font>
+    <font><b/><sz val="11"/><name val="맑은 고딕"/></font>
+    <font><b/><sz val="11"/><color rgb="FF334155"/><name val="맑은 고딕"/></font>
+    <font><b/><sz val="11"/><color rgb="FF0F766E"/><name val="맑은 고딕"/></font>
+    <font><b/><sz val="11"/><color rgb="FFB45309"/><name val="맑은 고딕"/></font>
+    <font><b/><sz val="11"/><color rgb="FFB91C1C"/><name val="맑은 고딕"/></font>
+    <font><b/><sz val="11"/><color rgb="FF6D28D9"/><name val="맑은 고딕"/></font>
+    <font><b/><sz val="11"/><color rgb="FF1D4ED8"/><name val="맑은 고딕"/></font>
+  </fonts>
+  <fills count="10">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFE2E8F0"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF8FAFC"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFCCFBF1"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFEF3C7"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFEE2E2"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFEDE9FE"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFDBEAFE"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF1F5F9"/></patternFill></fill>
+  </fills>
+  <borders count="3">
+    <border><left/><right/><top/><bottom/><diagonal/></border>
+    <border>
+      <left style="thin"><color rgb="FF94A3B8"/></left>
+      <right style="thin"><color rgb="FF94A3B8"/></right>
+      <top style="thin"><color rgb="FF94A3B8"/></top>
+      <bottom style="thin"><color rgb="FF94A3B8"/></bottom>
+    </border>
+    <border>
+      <left style="thin"><color rgb="FF94A3B8"/></left>
+      <right style="thin"><color rgb="FF94A3B8"/></right>
+      <top style="thin"><color rgb="FF94A3B8"/></top>
+      <bottom style="thick"><color rgb="FF0F172A"/></bottom>
+    </border>
+  </borders>
+  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+  <cellXfs count="25">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="4" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="5" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="6" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="7" fillId="7" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="8" fillId="8" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="2" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="2" fillId="3" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="2" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="4" fillId="4" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="5" fillId="5" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="6" fillId="6" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="7" fillId="7" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="8" fillId="8" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="9" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="9" borderId="2" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="2" fillId="9" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="2" fillId="9" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="2" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="2" fillId="0" borderId="2" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+  </cellXfs>
+</styleSheet>`;
+
+    const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+</Types>`;
+
+    const relsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`;
+
+    const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets><sheet name="생활관 인원현황" sheetId="1" r:id="rId1"/></sheets>
+</workbook>`;
+
+    const wbRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`;
+
+    const blob = makeZip([
+      { name: '[Content_Types].xml', content: contentTypesXml },
+      { name: '_rels/.rels', content: relsXml },
+      { name: 'xl/workbook.xml', content: workbookXml },
+      { name: 'xl/_rels/workbook.xml.rels', content: wbRelsXml },
+      { name: 'xl/styles.xml', content: stylesXml },
+      { name: 'xl/worksheets/sheet1.xml', content: sheetXml }
+    ]);
+
+    const fname = `생활관_인원현황표_${new Date().toISOString().slice(0,10)}.xlsx`;
+    if (window.AndroidBridge && typeof window.AndroidBridge.saveXlsx === 'function') {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const b64 = String(reader.result || '').split(',')[1] || '';
+        if (b64) window.AndroidBridge.saveXlsx(b64, fname);
+      };
+      reader.readAsDataURL(blob);
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fname;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  document.getElementById('dutyModalClose').onclick = closeDutyModal;
+  document.getElementById('dutyCustomSave').onclick = () => {
+    const val = document.getElementById('dutyCustom').value.trim() || '기타';
+    const id = activeDutyMemberId;
+    closeDutyModal();
+    setStatus(id, '근무', val);
+  };
+
+  document.getElementById('memberModalClose').onclick = closeMemberModal;
+  document.getElementById('memberModalSave').onclick = () => {
+    const m = members.find(x => x.id === activeEditMemberId);
+    if (!m) return;
+    const newName = document.getElementById('editName').value.trim();
+    if (newName) m.name = newName;
+    m.roomId = document.getElementById('editRoom').value;
+    m.leader = document.getElementById('editLeader').checked;
+    saveMembers();
+    closeMemberModal();
+    render();
+  };
+  document.getElementById('btnDeleteMember').onclick = () => {
+    const m = members.find(x => x.id === activeEditMemberId);
+    members = members.filter(x => x.id !== activeEditMemberId);
+    saveMembers();
+    if (m) addLog(`인원 삭제: ${m.name}`);
+    closeMemberModal();
+    render();
+  };
+
+  // Auto-hide sticky summary board when scrolling content up, show when pulling down
+  let lastScrollY = window.scrollY || 0;
+  let scrollTicking = false;
+  const boardEl = document.querySelector('.board');
+  window.addEventListener('scroll', () => {
+    if (scrollTicking) return;
+    scrollTicking = true;
+    requestAnimationFrame(() => {
+      const curY = window.scrollY || 0;
+      const dy = curY - lastScrollY;
+      if (curY <= 40) {
+        boardEl.classList.remove('hidden-board');
+      } else if (dy > 6) {
+        boardEl.classList.add('hidden-board');
+      } else if (dy < -4) {
+        boardEl.classList.remove('hidden-board');
+      }
+      lastScrollY = curY;
+      scrollTicking = false;
+    });
+  }, { passive: true });
+
+  render();
+})();
+</script>
+<script>
+// PWA: 오프라인 사용을 위한 서비스 워커 등록 (http/https에서만 동작, file:// 에서는 조용히 건너뜀)
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
