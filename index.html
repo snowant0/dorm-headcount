@@ -1310,32 +1310,6 @@
     p3.appendChild(mTa);
     container.appendChild(p3);
 
-    // 4. 엑셀로 데이터 주고받기 (표 저장 · 엑셀 불러오기)
-    const p4 = document.createElement('div');
-    p4.className = 'panel';
-    p4.innerHTML = `<h3>엑셀로 데이터 주고받기</h3>`;
-    const p4note = document.createElement('p');
-    p4note.style.cssText = 'margin:0 0 10px; font-size:12px; color:var(--muted);';
-    p4note.textContent = '지금 화면을 .xlsx 파일로 저장하고, 그 파일을 다른 기기에서 불러오면 생활실·인원·현재 상태가 그대로 이어집니다. 엑셀에서 열어 상태나 근무지를 고친 파일도 불러올 수 있습니다. 메모와 기록은 파일에 담기지 않아 이 기기에 그대로 남습니다.';
-    p4.appendChild(p4note);
-
-    const p4row = document.createElement('div');
-    p4row.className = 'form-row';
-    const btnSaveXlsx = document.createElement('button');
-    btnSaveXlsx.type = 'button';
-    btnSaveXlsx.className = 'btn-primary btn-sm';
-    btnSaveXlsx.textContent = '표 저장(.xlsx)';
-    btnSaveXlsx.onclick = exportXlsx;
-    const btnLoadXlsx = document.createElement('button');
-    btnLoadXlsx.type = 'button';
-    btnLoadXlsx.className = 'btn-sm';
-    btnLoadXlsx.textContent = '엑셀 불러오기(.xlsx)';
-    btnLoadXlsx.onclick = openXlsxPicker;
-    p4row.appendChild(btnSaveXlsx);
-    p4row.appendChild(btnLoadXlsx);
-    p4.appendChild(p4row);
-
-    container.appendChild(p4);
   }
 
   function renderLogs(container) {
