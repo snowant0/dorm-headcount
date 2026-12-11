@@ -1126,14 +1126,17 @@
   async function parseDormXlsx(buffer) {
     const entries = await unzipEntries(buffer);
     const shared = parseSharedStrings(await readEntryText(entries, 'xl/sharedStrings.xml'));
-    let sheetPath = 'xl/worksheets/sheet1.xml';
-    if (!entries.has(sheetPath)) {
-      const cand = [...entries.keys()].filter(k => /^xl\/worksheets\/[^/]+\.xml$/.test(k)).sort()[0];
-      if (!cand) throw new Error('엑셀 파일 안에서 표를 찾지 못했습니다.');
-      sheetPath = cand;
+    // 첫 시트부터 차례로 보며 [생활실 | 이름] 표가 있는 시트를 찾는다
+    const sheets = [...entries.keys()]
+      .filter(k => /^xl\/worksheets\/[^/]+\.xml$/.test(k))
+      .sort((a, b) => (a === 'xl/worksheets/sheet1.xml' ? -1 : b === 'xl/worksheets/sheet1.xml' ? 1 : a.localeCompare(b)));
+    if (!sheets.length) throw new Error('엑셀 파일 안에서 표를 찾지 못했습니다.');
+    let parsed = null;
+    for (const sheetPath of sheets) {
+      const rows = parseSheetXml(await readEntryText(entries, sheetPath), shared);
+      parsed = extractDormRows(rows);
+      if (parsed) break;
     }
-    const rows = parseSheetXml(await readEntryText(entries, sheetPath), shared);
-    const parsed = extractDormRows(rows);
     if (!parsed) {
       throw new Error('이 앱에서 저장한 표 형식이 아닙니다. 30행 아래에 [생활실·이름·없음·외출·외박·휴가·근무·취침] 표가 있는 .xlsx 파일을 선택해 주세요.');
     }
