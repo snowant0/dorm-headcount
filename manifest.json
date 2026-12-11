@@ -1,7 +1,7 @@
 {
   "name": "생활관 인원 현황",
   "short_name": "생활관 인원",
-  "description": "1~10생활실 인원 현황 관리 및 엑셀(.xlsx) 내보내기 — 명단 없는 빈 앱",
+  "description": "1~10생활실 인원 현황 관리 — 엑셀(.xlsx) 파일로만 데이터를 주고받는 명단 없는 빈 앱",
   "lang": "ko",
   "start_url": "./index.html",
   "scope": "./",

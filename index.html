@@ -458,6 +458,7 @@
     <div class="top-actions">
       <button class="btn-sm btn-primary" id="btnQuickAdd">+ 인원 추가</button>
       <button class="btn-sm" id="btnExportXlsx">표 저장(.xlsx)</button>
+      <button class="btn-sm" id="btnImportXlsx">엑셀 불러오기(.xlsx)</button>
     </div>
   </div>
 
@@ -507,6 +508,18 @@
       <button class="btn-sm btn-danger" id="btnResetDo">초기화 실행</button>
     </div>
   </div>
+
+  <!-- 엑셀 불러오기 확인 바 (어느 화면에서든 같은 자리에 뜬다) -->
+  <div class="confirm-bar" id="xlsxConfirmBar" role="group" aria-label="엑셀 불러오기 확인">
+    <span id="xlsxImportSummary"></span>
+    <div style="display:flex; gap:6px;">
+      <button class="btn-sm" id="xlsxImportCancel">취소</button>
+      <button class="btn-sm btn-primary" id="xlsxImportDo">불러오기</button>
+    </div>
+  </div>
+  <p id="xlsxImportMsg" role="alert" hidden style="margin:0 0 10px; font-size:12px; color:var(--danger);"></p>
+  <input type="file" id="xlsxImportInput" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    style="position:absolute; width:1px; height:1px; opacity:0; overflow:hidden;">
 
   <!-- Main Content -->
   <div id="mainContent"></div>
@@ -757,7 +770,7 @@
     if (!list.length) {
       const empty = document.createElement('p');
       empty.className = 'panel';
-      empty.textContent = '표시할 인원이 없습니다. \'인원·메모\' 탭에서 인원을 추가하거나 JSON 백업을 불러오세요.';
+      empty.textContent = '표시할 인원이 없습니다. \'인원·메모\' 탭에서 인원을 추가하거나 엑셀 파일을 불러오세요.';
       container.appendChild(empty);
       return;
     }
@@ -894,148 +907,308 @@
     });
   }
 
-  // ---- 명단/데이터 JSON 백업 · 복원 ----
-  let pendingImport = null;
+  // ---- 엑셀(.xlsx) 불러오기 — 외부 라이브러리 없이 ZIP + OOXML 직접 파싱 ----
+  let pendingXlsxImport = null;
 
-  const IMPORT_STATUSES = STATUSES;
-
-  function exportDataJSON() {
-    const payload = {
-      app: 'dorm-headcount',
-      format: 1,
-      appVersion: '1.9',
-      exportedAt: new Date().toISOString(),
-      rooms: rooms,
-      members: members,
-      memo: memo,
-      logs: logs
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const fname = '생활관_데이터백업_' + new Date().toISOString().slice(0, 10) + '.json';
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = fname;
-    a.rel = 'noopener';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    addLog(`데이터 JSON 내보내기 (생활실 ${rooms.length}개, 인원 ${members.length}명)`);
+  function cleanCell(v) {
+    return String(v == null ? '' : v)
+      .replace(/\u00a0/g, ' ')
+      .replace(/[\u200b\u200c\u200d\ufeff]/g, '')
+      .replace(/\u3000/g, ' ')
+      .trim();
   }
 
-  function normalizeImportData(raw) {
-    if (Array.isArray(raw)) raw = { members: raw };
-    if (!raw || typeof raw !== 'object') return null;
-    const srcRooms = Array.isArray(raw.rooms) ? raw.rooms : null;
-    const srcMembers = Array.isArray(raw.members) ? raw.members : null;
-    if (!srcMembers) return null;
+  function colIndex(letters) {
+    let n = 0;
+    for (let i = 0; i < letters.length; i++) n = n * 26 + (letters.charCodeAt(i) - 64);
+    return n;
+  }
 
-    const newRooms = [];
+  // ZIP 읽기: 압축 없음(method 0)과 deflate(method 8) 모두 지원
+  async function unzipEntries(buffer) {
+    const u8 = new Uint8Array(buffer);
+    const dv = new DataView(buffer);
+    let eocd = -1;
+    const minStart = Math.max(0, u8.length - 66000);
+    for (let i = u8.length - 22; i >= minStart; i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('엑셀(.xlsx) 파일이 아니거나 파일이 손상되었습니다.');
+    const total = dv.getUint16(eocd + 10, true);
+    let ptr = dv.getUint32(eocd + 16, true);
+    const entries = new Map();
+    for (let n = 0; n < total; n++) {
+      if (ptr + 46 > u8.length || dv.getUint32(ptr, true) !== 0x02014b50) break;
+      const method = dv.getUint16(ptr + 10, true);
+      const compSize = dv.getUint32(ptr + 20, true);
+      const uncompSize = dv.getUint32(ptr + 24, true);
+      const nameLen = dv.getUint16(ptr + 28, true);
+      const extraLen = dv.getUint16(ptr + 30, true);
+      const commentLen = dv.getUint16(ptr + 32, true);
+      const localOffset = dv.getUint32(ptr + 42, true);
+      const name = new TextDecoder('utf-8').decode(u8.subarray(ptr + 46, ptr + 46 + nameLen));
+      ptr += 46 + nameLen + extraLen + commentLen;
+      if (!compSize && uncompSize) continue; // 데이터 디스크립터 방식은 지원하지 않음
+      if (localOffset + 30 > u8.length || dv.getUint32(localOffset, true) !== 0x04034b50) continue;
+      const lNameLen = dv.getUint16(localOffset + 26, true);
+      const lExtraLen = dv.getUint16(localOffset + 28, true);
+      const start = localOffset + 30 + lNameLen + lExtraLen;
+      if (start + compSize > u8.length) continue;
+      entries.set(name.replace(/^\/+/, ''), { method, compSize, data: u8.subarray(start, start + compSize) });
+    }
+    if (!entries.size) throw new Error('엑셀(.xlsx) 파일이 아니거나 파일이 손상되었습니다.');
+    return entries;
+  }
+
+  async function readEntryText(entries, name) {
+    const e = entries.get(name);
+    if (!e) return '';
+    if (e.method === 0) return new TextDecoder('utf-8').decode(e.data);
+    if (e.method === 8) {
+      if (typeof DecompressionStream === 'undefined') {
+        throw new Error('이 브라우저에서는 압축된 엑셀 파일을 읽을 수 없습니다. 브라우저를 최신 버전으로 업데이트한 뒤 다시 시도해 주세요.');
+      }
+      const stream = new Blob([e.data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      return new TextDecoder('utf-8').decode(new Uint8Array(await new Response(stream).arrayBuffer()));
+    }
+    throw new Error('지원하지 않는 압축 방식의 엑셀 파일입니다. 엑셀에서 .xlsx로 다시 저장한 뒤 시도해 주세요.');
+  }
+
+  // <si>/<is> 안의 글자만 모은다 (rPh 발음기호는 제외)
+  function textOf(node) {
+    let out = '';
+    const walk = el => {
+      for (let i = 0; i < el.childNodes.length; i++) {
+        const ch = el.childNodes[i];
+        if (ch.nodeType === 3) { out += ch.nodeValue; continue; }
+        if (ch.nodeType !== 1) continue;
+        const tag = ch.nodeName;
+        if (tag === 'rPh' || tag === 'phoneticPr') continue;
+        walk(ch);
+      }
+    };
+    walk(node);
+    return out;
+  }
+
+  function parseSharedStrings(xml) {
+    if (!xml) return [];
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) return [];
+    const sis = doc.getElementsByTagName('si');
+    const out = [];
+    for (let i = 0; i < sis.length; i++) out.push(cleanCell(textOf(sis[i])));
+    return out;
+  }
+
+  function parseSheetXml(xml, shared) {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) throw new Error('엑셀 시트를 읽지 못했습니다.');
+    const rowEls = doc.getElementsByTagName('row');
+    const rows = [];
+    for (let i = 0; i < rowEls.length; i++) {
+      const rowEl = rowEls[i];
+      let rNum = parseInt(rowEl.getAttribute('r'), 10);
+      if (!rNum) rNum = rows.length + 1;
+      const cells = {};
+      const cellEls = rowEl.getElementsByTagName('c');
+      let seq = 0;
+      for (let j = 0; j < cellEls.length; j++) {
+        const c = cellEls[j];
+        const ref = c.getAttribute('r');
+        const m = ref ? /^([A-Za-z]+)\d*$/.exec(ref) : null;
+        const col = m ? colIndex(m[1].toUpperCase()) : (seq + 1);
+        if (m) seq = col;
+        const t = c.getAttribute('t');
+        let raw = '';
+        if (t === 'inlineStr') {
+          const is = c.getElementsByTagName('is')[0];
+          raw = is ? textOf(is) : '';
+        } else if (t === 's') {
+          const v = c.getElementsByTagName('v')[0];
+          const idx = v ? parseInt(v.textContent, 10) : NaN;
+          raw = Number.isFinite(idx) && shared[idx] != null ? shared[idx] : '';
+        } else {
+          const v = c.getElementsByTagName('v')[0];
+          raw = v ? v.textContent : '';
+        }
+        cells[col] = cleanCell(raw);
+      }
+      rows.push({ r: rNum, cells });
+    }
+    return rows;
+  }
+
+  const XLSX_STATUS_COLS = [[3, '없음'], [4, '외출'], [5, '외박'], [6, '휴가'], [7, '근무'], [8, '취침']];
+
+  function extractDormRows(rows) {
+    // 30행 아래 전체 표의 머리글(생활실 | 이름)을 찾는다
+    let headerIdx = -1;
+    for (let i = 0; i < rows.length; i++) {
+      const c = rows[i].cells;
+      if (cleanCell(c[1]) === '생활실' && cleanCell(c[2]) === '이름') { headerIdx = i; break; }
+    }
+    if (headerIdx < 0) return null;
+
+    // 위쪽 배정표(구분 | 생활실…)에서 빈 생활실까지 이름을 모은다
+    const roomNames = [];
     const seenRoom = new Set();
-    (srcRooms || DEFAULT_ROOMS).forEach((r, i) => {
-      if (!r || typeof r !== 'object') return;
-      let id = r.id == null ? '' : String(r.id).trim();
-      if (!id || seenRoom.has(id)) id = 'r' + (i + 1) + Math.random().toString(36).slice(2, 5);
-      if (seenRoom.has(id)) return;
-      seenRoom.add(id);
-      const name = String(r.name == null ? '' : r.name).trim().slice(0, 40);
-      newRooms.push({ id, name: name || (newRooms.length + 1) + '생활실' });
-    });
-    if (!newRooms.length) {
-      DEFAULT_ROOMS.forEach(r => { newRooms.push({ id: r.id, name: r.name }); seenRoom.add(r.id); });
+    const pushRoom = name => {
+      const n = cleanCell(name).slice(0, 40);
+      if (!n || seenRoom.has(n)) return;
+      seenRoom.add(n);
+      roomNames.push(n);
+    };
+    for (let i = 0; i < headerIdx; i++) {
+      const c = rows[i].cells;
+      if (cleanCell(c[1]) !== '구분') continue;
+      for (let col = 2; col <= 40; col++) {
+        const v = cleanCell(c[col]);
+        if (!v) continue;
+        pushRoom(v);
+      }
     }
 
-    const newMembers = [];
-    const seenMember = new Set();
-    srcMembers.forEach((m, i) => {
-      if (!m || typeof m !== 'object') return;
-      const name = String(m.name == null ? '' : m.name).trim().slice(0, 40);
-      if (!name) return;
-      let roomId = m.roomId == null ? '' : String(m.roomId);
-      if (!seenRoom.has(roomId)) roomId = newRooms[0].id;
-      const status = IMPORT_STATUSES.includes(m.status) ? m.status : '없음';
-      let id = m.id == null ? '' : String(m.id);
-      if (!id || seenMember.has(id)) id = 'm' + Date.now() + i + Math.random().toString(36).slice(2, 6);
-      seenMember.add(id);
-      newMembers.push({
-        id,
-        name,
-        roomId,
-        status,
-        duty: status === '근무' ? String(m.duty == null ? '' : m.duty).trim().slice(0, 30) : '',
-        leader: !!m.leader
-      });
-    });
+    const picked = [];
+    let lastRoom = '';
+    for (let i = headerIdx + 1; i < rows.length; i++) {
+      const c = rows[i].cells;
+      const a = cleanCell(c[1]);
+      const b = cleanCell(c[2]);
+      if (a === '합계') break;
+      if (a) lastRoom = a;           // 세로 병합으로 비어 있으면 직전 생활실 유지
+      if (!b) continue;              // 빈 행·안내 행 건너뜀
+      const room = a || lastRoom;
+      if (!room) continue;
 
-    const srcLogs = Array.isArray(raw.logs) ? raw.logs : [];
-    const newLogs = srcLogs
-      .filter(l => l && typeof l === 'object' && typeof l.text === 'string')
-      .slice(0, 60)
-      .map(l => ({ time: String(l.time == null ? '' : l.time).slice(0, 20), text: String(l.text).slice(0, 200) }));
+      let status = '없음';
+      let duty = '';
+      for (const [col, fallback] of XLSX_STATUS_COLS) {
+        const v = cleanCell(c[col]);
+        if (!v) continue;
+        if (col === 7) {
+          // 근무 칸: '근무'면 근무지만, 다른 글자(예: 당직)면 그 글자가 근무지
+          status = '근무';
+          duty = (v === '근무' ? '' : v);
+        } else {
+          status = STATUSES.includes(v) ? v : fallback;
+        }
+        break;
+      }
 
-    return {
-      rooms: newRooms,
-      members: newMembers,
-      memo: typeof raw.memo === 'string' ? raw.memo : '',
-      logs: newLogs
-    };
+      let name = b;
+      let leader = false;
+      if (/★\s*$/.test(name)) {
+        leader = true;
+        name = name.replace(/\s*★\s*$/, '').trim();
+      }
+      if (!name) continue;
+      picked.push({ name: name.slice(0, 40), room, status, duty: duty.slice(0, 30), leader });
+    }
+
+    picked.forEach(p => { if (!seenRoom.has(p.room)) pushRoom(p.room); });
+    if (!roomNames.length) return null;
+
+    const roomsOut = roomNames.map((name, i) => ({ id: 'r' + (i + 1), name }));
+    const roomIdByName = new Map(roomsOut.map(r => [r.name, r.id]));
+    const stamp = Date.now();
+    const membersOut = picked.map((p, i) => ({
+      id: 'm' + stamp + i + Math.random().toString(36).slice(2, 6),
+      name: p.name,
+      roomId: roomIdByName.get(p.room) || roomsOut[0].id,
+      status: p.status,
+      duty: p.status === '근무' ? p.duty : '',
+      leader: p.leader
+    }));
+    return { rooms: roomsOut, members: membersOut };
   }
 
-  function readDataJSON(file) {
-    const msg = document.getElementById('importMsg');
-    const bar = document.getElementById('importConfirm');
-    const summary = document.getElementById('importSummary');
+  async function parseDormXlsx(buffer) {
+    const entries = await unzipEntries(buffer);
+    const shared = parseSharedStrings(await readEntryText(entries, 'xl/sharedStrings.xml'));
+    let sheetPath = 'xl/worksheets/sheet1.xml';
+    if (!entries.has(sheetPath)) {
+      const cand = [...entries.keys()].filter(k => /^xl\/worksheets\/[^/]+\.xml$/.test(k)).sort()[0];
+      if (!cand) throw new Error('엑셀 파일 안에서 표를 찾지 못했습니다.');
+      sheetPath = cand;
+    }
+    const rows = parseSheetXml(await readEntryText(entries, sheetPath), shared);
+    const parsed = extractDormRows(rows);
+    if (!parsed) {
+      throw new Error('이 앱에서 저장한 표 형식이 아닙니다. 30행 아래에 [생활실·이름·없음·외출·외박·휴가·근무·취침] 표가 있는 .xlsx 파일을 선택해 주세요.');
+    }
+    if (!parsed.members.length) {
+      throw new Error('파일에서 인원을 찾지 못했습니다. 이 앱의 [표 저장(.xlsx)]으로 만든 파일인지 확인해 주세요.');
+    }
+    return parsed;
+  }
+
+  async function readXlsxFile(file) {
+    const msg = document.getElementById('xlsxImportMsg');
+    const bar = document.getElementById('xlsxConfirmBar');
+    const summary = document.getElementById('xlsxImportSummary');
     const showError = text => {
+      pendingXlsxImport = null;
       if (bar) bar.classList.remove('show');
       if (msg) { msg.textContent = text; msg.hidden = false; }
     };
-    const reader = new FileReader();
-    reader.onerror = () => showError('파일을 읽지 못했습니다. 다시 시도해 주세요.');
-    reader.onload = () => {
-      let parsed = null;
-      try {
-        parsed = JSON.parse(String(reader.result || ''));
-      } catch {
-        parsed = null;
+    if (!file) return;
+    try {
+      if (!/\.xlsx$/i.test(file.name || '')) {
+        throw new Error('엑셀(.xlsx) 파일만 불러올 수 있습니다. .xls 파일은 엑셀에서 .xlsx로 저장한 뒤 다시 시도해 주세요.');
       }
-      const data = normalizeImportData(parsed);
-      if (!data) {
-        showError('불러올 수 없는 파일입니다. 이 앱에서 내보낸 .json 파일인지 확인해 주세요.');
-        return;
-      }
-      pendingImport = data;
+      const data = await parseDormXlsx(await file.arrayBuffer());
+      pendingXlsxImport = data;
       if (msg) { msg.hidden = true; msg.textContent = ''; }
       if (summary) {
-        summary.textContent = `생활실 ${data.rooms.length}개, 인원 ${data.members.length}명을 불러올까요? 지금 기기의 명단·상태·메모·기록은 모두 이 파일 내용으로 바뀝니다.`;
+        summary.textContent = `생활실 ${data.rooms.length}개, 인원 ${data.members.length}명을 읽었습니다. 불러오면 이 기기의 생활실·인원·현재 상태가 이 파일 내용으로 바뀝니다. (메모·기록은 그대로 남습니다)`;
       }
       if (bar) {
         bar.classList.add('show');
-        const cancelBtn = document.getElementById('importCancel');
-        if (cancelBtn) cancelBtn.focus();
+        try { bar.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch { /* 무시 */ }
+        const doBtn = document.getElementById('xlsxImportDo');
+        if (doBtn) doBtn.focus({ preventScroll: true });
       }
-    };
-    reader.readAsText(file, 'utf-8');
+    } catch (err) {
+      showError(err && err.message ? err.message : '엑셀 파일을 읽지 못했습니다. 이 앱에서 저장한 .xlsx 파일인지 확인해 주세요.');
+    }
   }
 
-  function applyImport() {
-    if (!pendingImport) return;
+  function closeXlsxConfirm() {
+    pendingXlsxImport = null;
+    document.getElementById('xlsxConfirmBar').classList.remove('show');
+  }
+
+  function openXlsxPicker() {
+    const input = document.getElementById('xlsxImportInput');
+    if (!input) return;
+    input.value = '';
+    input.click();
+  }
+
+  document.getElementById('btnImportXlsx').onclick = openXlsxPicker;
+  document.getElementById('xlsxImportCancel').onclick = closeXlsxConfirm;
+  document.getElementById('xlsxImportDo').onclick = applyXlsxImport;
+  document.getElementById('xlsxImportInput').onchange = e => {
+    const file = e.target.files && e.target.files[0];
+    if (file) readXlsxFile(file);
+  };
+
+  function applyXlsxImport() {
+    if (!pendingXlsxImport) return;
     const roomsBefore = rooms.length;
-    rooms = pendingImport.rooms;
-    members = pendingImport.members;
-    memo = pendingImport.memo;
-    logs = pendingImport.logs;
+    rooms = pendingXlsxImport.rooms;
+    members = pendingXlsxImport.members;
     saveRooms();
     saveMembers();
-    saveMemo();
-    saveLogs();
-    pendingImport = null;
+    pendingXlsxImport = null;
+    document.getElementById('xlsxConfirmBar').classList.remove('show');
     statusFilter = '전체';
     searchQuery = '';
     const si = document.getElementById('searchInput');
     if (si) si.value = '';
     collapsedRooms.clear();
-    addLog(`데이터 불러오기 (생활실 ${roomsBefore}개 → ${rooms.length}개, 인원 ${members.length}명)`);
+    addLog(`엑셀 불러오기 (생활실 ${roomsBefore}개 → ${rooms.length}개, 인원 ${members.length}명)`);
     render();
   }
 
@@ -1134,80 +1307,30 @@
     p3.appendChild(mTa);
     container.appendChild(p3);
 
-    // 4. JSON 백업 / 복원 (명단·데이터 내보내기 & 불러오기)
+    // 4. 엑셀로 데이터 주고받기 (표 저장 · 엑셀 불러오기)
     const p4 = document.createElement('div');
     p4.className = 'panel';
-    p4.innerHTML = `<h3>명단·데이터 백업 (JSON)</h3>`;
+    p4.innerHTML = `<h3>엑셀로 데이터 주고받기</h3>`;
     const p4note = document.createElement('p');
     p4note.style.cssText = 'margin:0 0 10px; font-size:12px; color:var(--muted);';
-    p4note.textContent = '생활실·인원·현재 상태·메모·기록을 한 파일로 저장합니다. 다른 기기에서 불러오면 그대로 이어서 쓸 수 있습니다.';
+    p4note.textContent = '지금 화면을 .xlsx 파일로 저장하고, 그 파일을 다른 기기에서 불러오면 생활실·인원·현재 상태가 그대로 이어집니다. 엑셀에서 열어 상태나 근무지를 고친 파일도 불러올 수 있습니다. 메모와 기록은 파일에 담기지 않아 이 기기에 그대로 남습니다.';
     p4.appendChild(p4note);
 
     const p4row = document.createElement('div');
     p4row.className = 'form-row';
-
-    const btnExportJson = document.createElement('button');
-    btnExportJson.type = 'button';
-    btnExportJson.className = 'btn-primary btn-sm';
-    btnExportJson.textContent = '내보내기(.json)';
-    btnExportJson.onclick = exportDataJSON;
-
-    const btnImportJson = document.createElement('button');
-    btnImportJson.type = 'button';
-    btnImportJson.className = 'btn-sm';
-    btnImportJson.textContent = '불러오기(.json)';
-
-    const importInput = document.createElement('input');
-    importInput.type = 'file';
-    importInput.accept = '.json,application/json';
-    importInput.style.cssText = 'position:absolute; width:1px; height:1px; opacity:0; overflow:hidden;';
-    btnImportJson.onclick = () => { importInput.value = ''; importInput.click(); };
-    importInput.onchange = () => {
-      const file = importInput.files && importInput.files[0];
-      if (file) readDataJSON(file);
-    };
-
-    p4row.appendChild(btnExportJson);
-    p4row.appendChild(btnImportJson);
-    p4row.appendChild(importInput);
+    const btnSaveXlsx = document.createElement('button');
+    btnSaveXlsx.type = 'button';
+    btnSaveXlsx.className = 'btn-primary btn-sm';
+    btnSaveXlsx.textContent = '표 저장(.xlsx)';
+    btnSaveXlsx.onclick = exportXlsx;
+    const btnLoadXlsx = document.createElement('button');
+    btnLoadXlsx.type = 'button';
+    btnLoadXlsx.className = 'btn-sm';
+    btnLoadXlsx.textContent = '엑셀 불러오기(.xlsx)';
+    btnLoadXlsx.onclick = openXlsxPicker;
+    p4row.appendChild(btnSaveXlsx);
+    p4row.appendChild(btnLoadXlsx);
     p4.appendChild(p4row);
-
-    const importMsg = document.createElement('p');
-    importMsg.id = 'importMsg';
-    importMsg.setAttribute('role', 'alert');
-    importMsg.hidden = true;
-    importMsg.style.cssText = 'margin:8px 0 0; font-size:12px; color:var(--danger);';
-    p4.appendChild(importMsg);
-
-    const importConfirm = document.createElement('div');
-    importConfirm.id = 'importConfirm';
-    importConfirm.className = 'confirm-bar';
-    importConfirm.setAttribute('role', 'group');
-    importConfirm.setAttribute('aria-label', '데이터 불러오기 확인');
-    const importSummary = document.createElement('span');
-    importSummary.id = 'importSummary';
-    const importBtns = document.createElement('div');
-    importBtns.style.cssText = 'display:flex; gap:6px;';
-    const importCancel = document.createElement('button');
-    importCancel.type = 'button';
-    importCancel.className = 'btn-sm';
-    importCancel.id = 'importCancel';
-    importCancel.textContent = '취소';
-    const importDo = document.createElement('button');
-    importDo.type = 'button';
-    importDo.className = 'btn-sm btn-primary';
-    importDo.id = 'importDo';
-    importDo.textContent = '불러오기';
-    importCancel.onclick = () => {
-      pendingImport = null;
-      importConfirm.classList.remove('show');
-    };
-    importDo.onclick = applyImport;
-    importBtns.appendChild(importCancel);
-    importBtns.appendChild(importDo);
-    importConfirm.appendChild(importSummary);
-    importConfirm.appendChild(importBtns);
-    p4.appendChild(importConfirm);
 
     container.appendChild(p4);
   }
@@ -1481,7 +1604,7 @@
     return String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   }
 
-  document.getElementById('btnExportXlsx').onclick = () => {
+  function exportXlsx() {
     const s = computeStats(members);
     const excelRooms = sortedRooms(rooms);
     const byRoom = new Map(excelRooms.map(r => [r.id, []]));
@@ -1744,8 +1867,9 @@
     a.download = fname;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
+  }
 
+  document.getElementById('btnExportXlsx').onclick = exportXlsx;
   document.getElementById('dutyModalClose').onclick = closeDutyModal;
   document.getElementById('dutyCustomSave').onclick = () => {
     const val = document.getElementById('dutyCustom').value.trim() || '기타';
