@@ -127,16 +127,6 @@
     padding: 12px;
     box-shadow: var(--shadow);
     margin-bottom: 12px;
-    position: sticky;
-    top: 8px;
-    z-index: 20;
-    transition: transform 0.22s ease, opacity 0.18s ease;
-    will-change: transform, opacity;
-  }
-  .board.hidden-board {
-    transform: translateY(calc(-100% - 16px));
-    opacity: 0;
-    pointer-events: none;
   }
   .kpi-grid {
     display: grid;
@@ -462,7 +452,7 @@
     </div>
   </div>
 
-  <!-- Sticky Summary Board -->
+  <!-- Summary Board -->
   <div class="board">
     <div class="kpi-grid">
       <div class="kpi kpi-total">
@@ -1875,28 +1865,6 @@
     closeMemberModal();
     render();
   };
-
-  // Auto-hide sticky summary board when scrolling content up, show when pulling down
-  let lastScrollY = window.scrollY || 0;
-  let scrollTicking = false;
-  const boardEl = document.querySelector('.board');
-  window.addEventListener('scroll', () => {
-    if (scrollTicking) return;
-    scrollTicking = true;
-    requestAnimationFrame(() => {
-      const curY = window.scrollY || 0;
-      const dy = curY - lastScrollY;
-      if (curY <= 40) {
-        boardEl.classList.remove('hidden-board');
-      } else if (dy > 6) {
-        boardEl.classList.add('hidden-board');
-      } else if (dy < -4) {
-        boardEl.classList.remove('hidden-board');
-      }
-      lastScrollY = curY;
-      scrollTicking = false;
-    });
-  }, { passive: true });
 
   render();
 })();
