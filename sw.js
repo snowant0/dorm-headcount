@@ -1,5 +1,5 @@
 // 생활관 인원 현황 PWA 서비스 워커 — network-first
-const CACHE_NAME = 'dorm-headcount-v7';
+const CACHE_NAME = 'dorm-headcount-v8';
 const ASSETS = [
   './',
   './index.html',

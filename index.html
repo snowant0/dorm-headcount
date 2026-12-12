@@ -152,6 +152,7 @@
   .kpi.kpi-absent .val { color: var(--danger); }
   .kpi.kpi-none .val { color: var(--text); }
 
+  .status-strip[hidden] { display: none; }
   .status-strip {
     display: grid; gap: 6px; grid-template-columns: repeat(4, minmax(0, 1fr));
     padding-bottom: 2px;
@@ -407,6 +408,7 @@
     box-shadow: var(--shadow);
   }
   .panel h3 { margin: 0 0 10px; font-size: 15px; }
+  .form-row[hidden], .manage-room-detail[hidden], .manage-room-detail [hidden] { display: none; }
   .form-row {
     display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px;
   }
@@ -434,6 +436,28 @@
     border-radius: 14px; padding: 16px; width: 100%; max-width: 380px;
     box-shadow: 0 12px 30px rgba(0,0,0,0.25);
   }
+  #addModal .modal { max-height: 100%; overflow-y: auto; }
+  .room-name-list, .add-name-fields { display: grid; gap: 6px; max-height: 42vh; overflow-y: auto; padding: 2px; }
+  .room-name-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .room-name-list button {
+    min-height: 42px; min-width: 0; white-space: normal; overflow-wrap: anywhere;
+    text-align: left; padding: 6px 10px;
+  }
+  .room-name-list button[aria-pressed="true"] {
+    background: var(--accent-soft); border-color: var(--accent);
+    color: var(--accent); font-weight: 800;
+  }
+  .add-name-fields textarea { min-height: 42px; height: 42px; resize: vertical; font: inherit; }
+  .manage-room > button { width:100%; display:flex; justify-content:space-between; align-items:center; min-height:40px; text-align:left; background:var(--surface-2); padding:7px 10px; }
+  .manage-room > button[aria-expanded="true"] { border-color:var(--accent); color:var(--accent); }
+  .manage-room-detail { padding:10px; margin-top:4px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2); }
+  .manage-room-actions, .manage-room-buttons { display:flex; gap:6px; flex-wrap:wrap; }
+  .manage-room-actions button[aria-pressed="true"] { border-color:var(--accent); }
+  .manage-room-buttons { margin-top:8px; }
+  .manage-room-form:not(:empty) { padding-top:10px; }
+  .manage-room-form p { margin:0 0 8px; overflow-wrap:anywhere; }
+  .manage-room-form .room-name-list, .manage-room-form .add-name-fields { max-height:none; overflow:visible; }
+  .manage-room-form .selection-count { margin:8px 0 0; color:var(--muted); font-size:12px; }
   .modal h3 { margin: 0 0 10px; font-size: 16px; }
   .duty-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 12px; }
 </style>
@@ -480,7 +504,7 @@
     <div class="view-actions">
       <div class="seg" id="viewTabs">
         <button class="active" data-view="matrix">전체 체크표</button>
-        <button data-view="manage">인원·메모</button>
+        <button data-view="manage">인원 관리</button>
         <button data-view="logs">기록</button>
       </div>
       <button type="button" id="btnResetAsk" class="btn-sm btn-danger reset-action"
@@ -532,13 +556,12 @@
 
 <div class="modal-bg" id="addModal">
   <div class="modal">
-    <h3>인원 추가</h3>
-    <div class="form-row">
+    <h3 id="addModalTitle">인원 추가</h3>
+    <div class="form-row" id="addRoomRow">
       <select id="addRoomSelect" style="flex:1;"></select>
     </div>
-    <div class="form-row">
-      <textarea id="addNamesInput" placeholder="이름 입력 (여러 명은 쉼표나 줄바꿈으로 구분)&#10;예: 홍길동, 김철수" style="min-height:68px;"></textarea>
-    </div>
+    <div class="add-name-fields" id="addNameFields"></div>
+    <button type="button" class="btn-sm" id="addNameField" style="margin-top:8px;">+ 입력칸 추가</button>
     <div style="display:flex; justify-content:flex-end; gap:6px; margin-top:8px;">
       <button class="btn-sm" id="addModalClose">취소</button>
       <button class="btn-sm btn-primary" id="addModalSave">추가</button>
@@ -568,17 +591,6 @@
   </div>
 </div>
 
-<div class="modal-bg" id="deleteRoomModal">
-  <div class="modal">
-    <h3>생활실 삭제</h3>
-    <p id="deleteRoomDesc" style="margin:6px 0 12px; font-size:13px; color:var(--muted);"></p>
-    <div style="display:flex; justify-content:flex-end; gap:6px;">
-      <button class="btn-sm" id="deleteRoomCancel">취소</button>
-      <button class="btn-sm btn-danger" id="deleteRoomConfirm">삭제</button>
-    </div>
-  </div>
-</div>
-
 <script>
 (() => {
   const STATUSES = ['없음', '외출', '외박', '휴가', '근무', '취침'];
@@ -587,7 +599,6 @@
   const K_ROOMS = 'dorm_rooms_v1';
   const K_MEMBERS = 'dorm_members_v1';
   const K_LOGS = 'dorm_logs_v1';
-  const K_MEMO = 'dorm_memo_v1';
 
   const DEFAULT_ROOMS = Array.from({ length: 10 }, (_, i) => ({
     id: 'r' + (i + 1),
@@ -607,7 +618,6 @@
   let members = loadJSON(K_MEMBERS, DEFAULT_MEMBERS);
   const DEFAULT_LOGS = [];
   let logs = loadJSON(K_LOGS, DEFAULT_LOGS);
-  let memo = localStorage.getItem(K_MEMO) || '';
 
   let view = 'matrix';
   let statusFilter = '전체';
@@ -615,22 +625,9 @@
   const collapsedRooms = new Set();
   let activeDutyMemberId = null;
   let activeEditMemberId = null;
-  let activeDeleteRoomId = null;
-  function openDeleteRoomModal(roomId) {
-    const r = rooms.find(x => x.id === roomId);
-    if (!r) return;
-    activeDeleteRoomId = roomId;
-    const cnt = members.filter(m => m.roomId === roomId).length;
-    document.getElementById('deleteRoomDesc').textContent = cnt > 0
-      ? `'${r.name}'을(를) 삭제할까요? 소속 인원 ${cnt}명도 함께 삭제됩니다.`
-      : `빈 생활실 '${r.name}'을(를) 삭제할까요?`;
-    document.getElementById('deleteRoomModal').classList.add('show');
-  }
-
   function saveRooms() { localStorage.setItem(K_ROOMS, JSON.stringify(rooms)); }
   function saveMembers() { localStorage.setItem(K_MEMBERS, JSON.stringify(members)); }
   function saveLogs() { localStorage.setItem(K_LOGS, JSON.stringify(logs.slice(0, 60))); }
-  function saveMemo() { localStorage.setItem(K_MEMO, memo); }
 
   function nowStr() {
     const d = new Date();
@@ -720,13 +717,17 @@
   }
 
   function filteredMembers() {
-    const q = searchQuery.trim().toLowerCase();
+    const q = searchQuery.normalize('NFKC').trim().toLowerCase();
+    const roomQuery = q.match(/^(\d+)\s*(?:생활실)?$/);
+    const roomNames = new Map(rooms.map(r => [r.id, r.name.normalize('NFKC').toLowerCase().trim()]));
+    const roomNumber = value => value.match(/^(\d+)\s*(?:생활실)?$/)?.[1]?.replace(/^0+(?=\d)/, '');
+    const requestedRoom = roomQuery ? roomNumber(q) : null;
     return members.filter(m => {
       if (statusFilter !== '전체' && m.status !== statusFilter) return false;
       if (!q) return true;
-      const room = rooms.find(r => r.id === m.roomId);
-      const roomName = room ? room.name.toLowerCase() : '';
-      return m.name.toLowerCase().includes(q) || roomName.includes(q);
+      const roomName = roomNames.get(m.roomId) || '미배정';
+      if (requestedRoom !== null) return roomNumber(roomName) === requestedRoom;
+      return m.name.normalize('NFKC').toLowerCase().includes(q) || roomName.includes(q);
     });
   }
 
@@ -740,12 +741,20 @@
 
     const strip = document.getElementById('statusStrip');
     strip.innerHTML = '';
+    strip.hidden = view !== 'matrix';
+    if (strip.hidden) return;
     const items = [['전체', s.total], ...STATUSES.map(st => [st, s.counts[st]])];
     items.forEach(([label, count]) => {
       const el = document.createElement('button');
+      el.type = 'button';
       el.className = 'pill' + (statusFilter === label ? ' active' : '');
+      el.setAttribute('aria-pressed', String(statusFilter === label));
       el.innerHTML = `<span>${label}</span><span class="cnt">${count}</span>`;
-      el.onclick = () => { statusFilter = label; render(); };
+      el.onclick = () => {
+        statusFilter = label;
+        document.getElementById('mainContent').style.paddingBottom = '';
+        render();
+      };
       strip.appendChild(el);
     });
   }
@@ -755,12 +764,33 @@
   const sortedRooms = list => [...list].sort((a, b) => roomOrder.compare(a.name, b.name));
   const sortedPeople = list => [...list].sort((a, b) => nameOrder.compare(a.name, b.name));
 
+  function jumpToRoom(container, section) {
+    const viewport = document.documentElement.clientHeight;
+    const rect = section.getBoundingClientRect();
+    const inset = Math.min(80, Math.max(16, Math.round(viewport * 0.12)));
+    const topGap = Math.max(inset, (viewport - rect.height) / 2);
+    const target = Math.max(0, Math.round(window.scrollY + rect.top - topGap));
+
+    // Give the final room just enough space to reach the same position.
+    const scroller = document.scrollingElement;
+    const previousPadding = parseFloat(container.style.paddingBottom) || 0;
+    const naturalLimit = scroller.scrollHeight - viewport - previousPadding;
+    const padding = Math.max(0, Math.ceil(target - naturalLimit));
+    container.style.paddingBottom = padding ? padding + 'px' : '';
+    window.scrollTo({
+      top: target,
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+    });
+  }
+
   function renderMatrix(container) {
     const list = filteredMembers();
     if (!list.length) {
       const empty = document.createElement('p');
       empty.className = 'panel';
-      empty.textContent = '표시할 인원이 없습니다. \'인원·메모\' 탭에서 인원을 추가하거나 엑셀 파일을 불러오세요.';
+      empty.textContent = members.length
+        ? '검색어나 상태 필터에 맞는 인원이 없습니다.'
+        : "표시할 인원이 없습니다. '인원 관리' 탭에서 인원을 추가하거나 엑셀 파일을 불러오세요.";
       container.appendChild(empty);
       return;
     }
@@ -828,7 +858,7 @@
         const jump = document.createElement('button');
         jump.type = 'button';
         jump.textContent = name;
-        jump.onclick = () => section.scrollIntoView({ block: 'start' });
+        jump.onclick = () => jumpToRoom(container, section);
         nav.appendChild(jump);
       }
 
@@ -1205,46 +1235,152 @@
     render();
   }
 
-  function renderManage(container) {
-    // 1. Add member (single or bulk)
-    const p1 = document.createElement('div');
-    p1.className = 'panel';
-    p1.innerHTML = `<h3>인원 추가 (여러 명은 쉼표나 줄바꿈 구분)</h3>`;
-    const row1 = document.createElement('div');
-    row1.className = 'form-row';
-    const sel = document.createElement('select');
-    rooms.forEach(r => {
-      const o = document.createElement('option');
-      o.value = r.id; o.textContent = r.name;
-      sel.appendChild(o);
-    });
-    const ta = document.createElement('textarea');
-    ta.placeholder = '예: 홍길동, 김철수 또는 한 줄에 한 명씩';
-    ta.style.minHeight = '54px';
-    const btnAdd = document.createElement('button');
-    btnAdd.className = 'btn-primary btn-sm';
-    btnAdd.textContent = '추가하기';
-    btnAdd.onclick = () => {
-      const names = ta.value.split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
-      if (!names.length) return;
-      names.forEach(name => {
-        members.push({
-          id: 'm' + Date.now() + Math.random().toString(36).slice(2, 6),
-          name, roomId: sel.value, status: '없음', duty: '', leader: false
-        });
-      });
-      saveMembers();
-      addLog(`인원 ${names.length}명 추가 (${rooms.find(r=>r.id===sel.value)?.name || ''})`);
-      ta.value = '';
-      render();
-    };
-    row1.appendChild(sel);
-    row1.appendChild(btnAdd);
-    p1.appendChild(row1);
-    p1.appendChild(ta);
-    container.appendChild(p1);
+  let expandedManageRoomId = null;
 
-    // 2. Room management
+  function namesFromFields(fields) {
+    return [...fields.children]
+      .flatMap(field => field.value.split(/[\n,]+/))
+      .map(name => name.trim()).filter(Boolean);
+  }
+
+  function addMembersTo(room, names) {
+    if (!room || !names.length) return false;
+    names.forEach(name => {
+      members.push({
+        id: 'm' + Date.now() + Math.random().toString(36).slice(2, 6),
+        name, roomId: room.id, status: '없음', duty: '', leader: false
+      });
+    });
+    saveMembers();
+    addLog(`인원 ${names.length}명 추가 (${room.name})`);
+    return true;
+  }
+
+  function renderManageRoom(room) {
+    const people = sortedPeople(members.filter(m => m.roomId === room.id));
+    const card = document.createElement('div');
+    card.className = 'manage-room';
+    card.innerHTML = '<button type="button" class="manage-room-toggle"><span></span><span aria-hidden="true" class="manage-room-cue"></span></button><div class="manage-room-detail" hidden></div>';
+    const toggle = card.firstElementChild;
+    const detail = card.lastElementChild;
+    toggle.firstElementChild.textContent = `${room.name} (${people.length}명)`;
+    detail.id = 'manage-room-' + rooms.indexOf(room);
+    toggle.setAttribute('aria-controls', detail.id);
+
+    function toggleContent(open) {
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.lastElementChild.textContent = open ? '▾' : '▸';
+      detail.hidden = !open;
+      if (!open) { detail.replaceChildren(); return; }
+
+      detail.innerHTML = '<div class="manage-room-actions"><button type="button" class="btn-sm btn-primary" data-action="add">인원 추가</button><button type="button" class="btn-sm" data-action="remove">인원 제거</button><button type="button" class="btn-sm btn-danger" data-action="delete">생활실 삭제</button></div><div class="manage-room-form"></div>';
+      const form = detail.lastElementChild;
+      const actions = [...detail.querySelectorAll('[data-action]')];
+      const clear = () => {
+        form.replaceChildren();
+        actions.forEach(action => action.setAttribute('aria-pressed', 'false'));
+      };
+      function mode(active) {
+        form.replaceChildren();
+        actions.forEach(action => action.setAttribute('aria-pressed', String(action === active)));
+      }
+      clear();
+      actions[1].disabled = people.length === 0;
+
+      actions[0].onclick = () => {
+        mode(actions[0]);
+        form.innerHTML = '<div class="add-name-fields"></div><div class="manage-room-buttons"><button type="button" class="btn-sm more-fields">+ 입력칸 추가</button><button type="button" class="btn-sm cancel">취소</button><button type="button" class="btn-sm btn-primary save">추가</button></div>';
+        const fields = form.firstElementChild;
+        appendNameField(fields);
+        form.querySelector('.more-fields').onclick = () => appendNameField(fields, true);
+        form.querySelector('.cancel').onclick = clear;
+        form.querySelector('.save').onclick = () => {
+          if (addMembersTo(room, namesFromFields(fields))) render();
+        };
+        fields.firstElementChild.focus();
+      };
+
+      actions[1].onclick = () => {
+        mode(actions[1]);
+        form.innerHTML = '<div class="room-name-list" role="group" aria-label="제거할 인원 선택"></div><p class="selection-count" aria-live="polite">0명 선택</p><div class="manage-room-buttons"><button type="button" class="btn-sm cancel">취소</button><button type="button" class="btn-sm btn-danger next" disabled>선택한 인원 제거</button></div>';
+        const ids = new Set();
+        const picker = form.firstElementChild;
+        const count = form.querySelector('.selection-count');
+        const next = form.querySelector('.next');
+        people.forEach(person => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = person.name;
+          button.setAttribute('aria-pressed', 'false');
+          button.onclick = () => {
+            if (ids.has(person.id)) ids.delete(person.id);
+            else ids.add(person.id);
+            button.setAttribute('aria-pressed', String(ids.has(person.id)));
+            count.textContent = `${ids.size}명 선택`;
+            next.disabled = !ids.size;
+          };
+          picker.appendChild(button);
+        });
+        form.querySelector('.cancel').onclick = clear;
+        next.onclick = () => {
+          const chosen = people.filter(person => ids.has(person.id));
+          if (!chosen.length) return;
+          confirm(`선택한 ${chosen.length}명을 명단에서 제거할까요? ${chosen.map(m => m.name).join(', ')}`, '제거', () => {
+            members = members.filter(m => m.roomId !== room.id || !ids.has(m.id));
+            saveMembers();
+            addLog(chosen.length === 1 ? `인원 삭제: ${chosen[0].name}` : `인원 ${chosen.length}명 제거 (${room.name})`);
+            render();
+          });
+        };
+      };
+
+      actions[2].onclick = () => {
+        mode(actions[2]);
+        confirm(people.length
+          ? `'${room.name}'을(를) 삭제할까요? 소속 인원 ${people.length}명도 함께 삭제됩니다.`
+          : `빈 생활실 '${room.name}'을(를) 삭제할까요?`, '생활실 삭제 확인', () => {
+          rooms = rooms.filter(r => r.id !== room.id);
+          members = members.filter(m => m.roomId !== room.id);
+          saveRooms();
+          saveMembers();
+          addLog(`생활실 삭제 (${room.name})`);
+          collapsedRooms.delete(room.id);
+          expandedManageRoomId = null;
+          render();
+        });
+      };
+
+      function confirm(message, label, onConfirm) {
+        form.innerHTML = '<p class="inline-warning" role="status"></p><div class="manage-room-buttons"><button type="button" class="btn-sm cancel">취소</button><button type="button" class="btn-sm btn-danger confirm"></button></div>';
+        form.firstElementChild.textContent = message;
+        const yes = form.querySelector('.confirm');
+        yes.textContent = label;
+        yes.onclick = onConfirm;
+        const cancel = form.querySelector('.cancel');
+        cancel.onclick = clear;
+        cancel.focus();
+      }
+    }
+
+    toggleContent(expandedManageRoomId === room.id);
+    toggle.onclick = () => {
+      if (expandedManageRoomId === room.id) {
+        expandedManageRoomId = null;
+        toggleContent(false);
+        return;
+      }
+      const before = toggle.getBoundingClientRect().top;
+      const other = card.parentElement.querySelector('.manage-room-toggle[aria-expanded="true"]');
+      if (other) other.onclick();
+      expandedManageRoomId = room.id;
+      toggleContent(true);
+      const after = toggle.getBoundingClientRect().top;
+      if (after < 0) window.scrollBy(0, after - before);
+    };
+    return card;
+  }
+
+  function renderManage(container) {
     const p2 = document.createElement('div');
     p2.className = 'panel';
     p2.innerHTML = `<h3>생활실 관리</h3>`;
@@ -1271,34 +1407,9 @@
 
     const rList = document.createElement('div');
     rList.style.cssText = 'display:flex; flex-direction:column; gap:6px; margin-top:8px;';
-    rooms.forEach(r => {
-      const cnt = members.filter(m => m.roomId === r.id).length;
-      const item = document.createElement('div');
-      item.style.cssText = 'display:flex; align-items:center; justify-content:space-between; padding:6px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface-2);';
-      const label = document.createElement('span');
-      label.style.fontWeight = '600';
-      label.textContent = `${r.name} (${cnt}명)`;
-      const delBtn = document.createElement('button');
-      delBtn.className = 'btn-sm btn-danger';
-      delBtn.textContent = '삭제';
-      delBtn.onclick = () => openDeleteRoomModal(r.id);
-      item.appendChild(label);
-      item.appendChild(delBtn);
-      rList.appendChild(item);
-    });
+    sortedRooms(rooms).forEach(r => rList.appendChild(renderManageRoom(r)));
     p2.appendChild(rList);
     container.appendChild(p2);
-
-    // 3. Special memo
-    const p3 = document.createElement('div');
-    p3.className = 'panel';
-    p3.innerHTML = `<h3>특이사항 메모</h3>`;
-    const mTa = document.createElement('textarea');
-    mTa.value = memo;
-    mTa.placeholder = '생활관 전체 특이사항, 인수인계 사항을 적어두세요.';
-    mTa.oninput = () => { memo = mTa.value; saveMemo(); };
-    p3.appendChild(mTa);
-    container.appendChild(p3);
 
   }
 
@@ -1383,6 +1494,7 @@
     renderSummary();
     const c = document.getElementById('mainContent');
     c.innerHTML = '';
+    if (view !== 'matrix') c.style.paddingBottom = '';
     document.querySelector('.search-box').hidden = view !== 'matrix';
     if (view === 'matrix') renderMatrix(c);
     else if (view === 'manage') renderManage(c);
@@ -1397,7 +1509,9 @@
 
   // Events
   document.getElementById('searchInput').oninput = e => {
-    searchQuery = e.target.value; render();
+    searchQuery = e.target.value;
+    document.getElementById('mainContent').style.paddingBottom = '';
+    render();
   };
   document.getElementById('viewTabs').onclick = e => {
     const btn = e.target.closest('button[data-view]');
@@ -1408,33 +1522,33 @@
     render();
   };
 
+  const addNameFields = document.getElementById('addNameFields');
+
+  function appendNameField(fields = addNameFields, focus = false) {
+    const field = document.createElement('textarea');
+    const n = fields.childElementCount + 1;
+    field.placeholder = `이름 ${n}`;
+    field.setAttribute('aria-label', `이름 ${n}`);
+    field.rows = 1;
+    fields.appendChild(field);
+    if (focus) field.focus();
+  }
+  document.getElementById('addNameField').onclick = () => appendNameField(addNameFields, true);
+
   document.getElementById('btnQuickAdd').onclick = () => {
     const sel = document.getElementById('addRoomSelect');
-    sel.innerHTML = '';
-    rooms.forEach(r => {
-      const o = document.createElement('option');
-      o.value = r.id; o.textContent = r.name;
-      sel.appendChild(o);
-    });
-    document.getElementById('addNamesInput').value = '';
+    sel.replaceChildren(...sortedRooms(rooms).map(r => new Option(r.name, r.id)));
+    addNameFields.replaceChildren();
+    appendNameField();
     document.getElementById('addModal').classList.add('show');
-    setTimeout(() => document.getElementById('addNamesInput').focus(), 50);
+    addNameFields.firstElementChild.focus({ preventScroll: true });
   };
   document.getElementById('addModalClose').onclick = () => {
     document.getElementById('addModal').classList.remove('show');
   };
   document.getElementById('addModalSave').onclick = () => {
     const roomId = document.getElementById('addRoomSelect').value;
-    const names = document.getElementById('addNamesInput').value.split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
-    if (!names.length) return;
-    names.forEach(name => {
-      members.push({
-        id: 'm' + Date.now() + Math.random().toString(36).slice(2, 6),
-        name, roomId, status: '없음', duty: '', leader: false
-      });
-    });
-    saveMembers();
-    addLog(`인원 ${names.length}명 추가 (${rooms.find(r=>r.id===roomId)?.name || ''})`);
+    if (!addMembersTo(rooms.find(r => r.id === roomId), namesFromFields(addNameFields))) return;
     document.getElementById('addModal').classList.remove('show');
     render();
   };
@@ -1462,24 +1576,6 @@
     saveMembers();
     addLog("전체 인원 '없음'으로 일괄 초기화");
     closeResetConfirm();
-    render();
-  };
-
-  document.getElementById('deleteRoomCancel').onclick = () => {
-    activeDeleteRoomId = null;
-    document.getElementById('deleteRoomModal').classList.remove('show');
-  };
-  document.getElementById('deleteRoomConfirm').onclick = () => {
-    if (!activeDeleteRoomId) return;
-    const r = rooms.find(x => x.id === activeDeleteRoomId);
-    rooms = rooms.filter(x => x.id !== activeDeleteRoomId);
-    members = members.filter(m => m.roomId !== activeDeleteRoomId);
-    saveRooms();
-    saveMembers();
-    if (r) addLog(`생활실 삭제 (${r.name})`);
-    collapsedRooms.delete(activeDeleteRoomId);
-    activeDeleteRoomId = null;
-    document.getElementById('deleteRoomModal').classList.remove('show');
     render();
   };
 
