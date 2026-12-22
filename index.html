@@ -233,6 +233,15 @@
     grid-column: 3; min-height: 44px; padding: 5px 9px; justify-content: center; white-space: nowrap;
     font-size: clamp(11px, 3.2vw, 13px); border-color: var(--danger-soft);
   }
+  .matrix-sort {
+    display: flex; gap: 8px; align-items: center; width: 100%; min-width: 0;
+  }
+  .matrix-sort[hidden] { display: none; }
+  .matrix-sort-label { color: var(--muted); font-size: 12px; font-weight: 700; white-space: nowrap; }
+  #matrixSort { display: grid; grid-template-columns: 1fr 1fr; flex: 1; }
+  #matrixSort button { min-height: 34px; justify-content: center; white-space: nowrap; font-weight: 700; }
+  .matrix-person-room { display: block; color: var(--muted); font-size: 11px; line-height: 1.25; margin-top: 2px; }
+  .matrix-person-room .matrix-duty { display: inline; margin: 0; padding: 0; overflow-wrap: anywhere; font-size: 12px; }
   .matrix-room-toggle {
     display: flex; justify-content: space-between; gap: 8px; align-items: center;
     width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: 11px 11px 0 0;
@@ -370,6 +379,7 @@
   }
   table.matrix tbody tr:nth-child(even) { background: var(--surface-2); }
   table.matrix tbody tr:last-child td { border-bottom: 0; }
+  table.matrix td.matrix-empty { padding: 10px 6px; color: var(--muted); font-size: 12px; text-align: center; }
   .matrix-person {
     display: block; width: 100%; min-height: 44px; border: 0; background: none;
     text-align: left; overflow-wrap: anywhere; padding: 4px 3px 4px 0;
@@ -523,6 +533,13 @@
     <div class="search-box">
       <input type="text" id="searchInput" placeholder="이름 또는 생활실 검색...">
     </div>
+    <div class="matrix-sort" id="matrixSortRow">
+      <span class="matrix-sort-label">보기 기준</span>
+      <div class="seg" id="matrixSort" role="group" aria-label="체크표 보기 기준">
+        <button type="button" class="active" data-sort="room" aria-pressed="true">생활실별</button>
+        <button type="button" data-sort="name" aria-pressed="false">이름순</button>
+      </div>
+    </div>
   </div>
 
   <div class="confirm-bar" id="confirmBar">
@@ -603,7 +620,7 @@
 
 <script>
 (() => {
-  const STATUSES = ['없음', '외출', '외박', '휴가', '근무', '취침'];
+  const STATUSES = ['없음', '휴가', '외박', '근무', '외출', '취침'];
   const DUTIES = ['행정실', '상황근무', '통제실', '식당', '당직', '기타'];
 
   const K_ROOMS = 'dorm_rooms_v1';
@@ -630,6 +647,7 @@
   let logs = loadJSON(K_LOGS, DEFAULT_LOGS);
 
   let view = 'matrix';
+  let matrixSort = 'room';
   let statusFilter = '전체';
   let searchQuery = '';
   const collapsedRooms = new Set();
@@ -726,19 +744,23 @@
     document.getElementById('memberModal').classList.remove('show');
   }
 
-  function filteredMembers() {
+  function searchMatcher() {
     const q = searchQuery.normalize('NFKC').trim().toLowerCase();
     const roomQuery = q.match(/^(\d+)\s*(?:생활실)?$/);
     const roomNames = new Map(rooms.map(r => [r.id, r.name.normalize('NFKC').toLowerCase().trim()]));
     const roomNumber = value => value.match(/^(\d+)\s*(?:생활실)?$/)?.[1]?.replace(/^0+(?=\d)/, '');
     const requestedRoom = roomQuery ? roomNumber(q) : null;
-    return members.filter(m => {
-      if (statusFilter !== '전체' && m.status !== statusFilter) return false;
+    const matchRoom = roomName => !q || (requestedRoom !== null ? roomNumber(roomName) === requestedRoom : roomName.includes(q));
+    return { room: r => matchRoom(roomNames.get(r.id) || '미배정'), person: m => {
       if (!q) return true;
       const roomName = roomNames.get(m.roomId) || '미배정';
-      if (requestedRoom !== null) return roomNumber(roomName) === requestedRoom;
-      return m.name.normalize('NFKC').toLowerCase().includes(q) || roomName.includes(q);
-    });
+      return matchRoom(roomName) || (requestedRoom === null && m.name.normalize('NFKC').toLowerCase().includes(q));
+    } };
+  }
+
+  function filteredMembers() {
+    const match = searchMatcher();
+    return members.filter(m => (statusFilter === '전체' || m.status === statusFilter) && match.person(m));
   }
 
   function renderSummary() {
@@ -795,7 +817,11 @@
 
   function renderMatrix(container) {
     const list = filteredMembers();
-    if (!list.length) {
+    const nameMode = matrixSort === 'name';
+    const search = searchMatcher();
+    const matchingRooms = new Set(members.filter(search.person).map(m => m.roomId));
+    const visibleRooms = sortedRooms(rooms).filter(r => search.room(r) || matchingRooms.has(r.id));
+    if (!list.length && (nameMode || !visibleRooms.length)) {
       const empty = document.createElement('p');
       empty.className = 'panel';
       empty.textContent = members.length
@@ -810,12 +836,18 @@
       if (!byRoom.has(m.roomId)) byRoom.set(m.roomId, []);
       byRoom.get(m.roomId).push(m);
     });
-    const groups = sortedRooms(rooms)
-      .filter(r => byRoom.has(r.id))
-      .map(r => ({ key: r.id, name: r.name, people: byRoom.get(r.id), all: members.filter(m => m.roomId === r.id) }));
+    const allByRoom = new Map();
+    members.forEach(m => {
+      if (!allByRoom.has(m.roomId)) allByRoom.set(m.roomId, []);
+      allByRoom.get(m.roomId).push(m);
+    });
+    let groups = visibleRooms.map(r => ({ key: r.id, name: r.name, people: byRoom.get(r.id) || [], all: allByRoom.get(r.id) || [] }));
     const knownRooms = new Set(rooms.map(r => r.id));
     const unassigned = list.filter(m => !knownRooms.has(m.roomId));
     if (unassigned.length) groups.push({ key: null, name: '미배정', people: unassigned, all: members.filter(m => !knownRooms.has(m.roomId)) });
+
+    const roomNames = new Map(rooms.map(r => [r.id, r.name]));
+    if (nameMode) groups = [{ key: null, name: '전체 이름순', people: list, all: members }];
 
     const nav = document.createElement('nav');
     nav.className = 'matrix-nav';
@@ -845,7 +877,11 @@
       fold.setAttribute('aria-hidden','true');
       count.appendChild(fold);
       toggle.appendChild(count);
-      heading.appendChild(toggle);
+      if (nameMode) {
+        heading.style.padding = '8px 10px';
+        count.textContent = people.length === all.length ? all.length + '명' : `표시 ${people.length}/${all.length}명`;
+        heading.append(roomName, count);
+      } else heading.appendChild(toggle);
       section.setAttribute('aria-labelledby', heading.id);
       section.appendChild(heading);
 
@@ -853,16 +889,15 @@
       overview.className = 'matrix-room-overview';
       overview.setAttribute('aria-label', '생활실 전체 상태 요약');
       const counts = computeStats(all).counts;
-      const active = ['외박', '휴가', '외출', '근무', '취침'].filter(st => counts[st] > 0);
+      const active = STATUSES.filter(st => st === '없음' || counts[st] > 0);
       const addChip = (label, status) => {
         const chip = document.createElement('span');
         chip.className = 'room-status-chip' + (status ? ' c-' + status : '');
         chip.textContent = label;
         overview.appendChild(chip);
       };
-      if (!active.length) addChip('모두 없음');
-      else active.forEach(st => addChip(`${st} ${counts[st]}명`, st));
-      section.appendChild(overview);
+      active.forEach(st => addChip(`${st} ${counts[st]}명`, st));
+      if (!nameMode) section.appendChild(overview);
 
       if (groups.length > 1) {
         const jump = document.createElement('button');
@@ -881,7 +916,7 @@
         toggle.setAttribute('aria-expanded', String(!closed));
         fold.textContent = closed ? '▸' : '▾';
       };
-      updateFold();
+      if (!nameMode) updateFold();
       toggle.onclick = () => {
         if (collapsedRooms.has(key)) collapsedRooms.delete(key);
         else collapsedRooms.add(key);
@@ -895,6 +930,13 @@
         </tr></thead><tbody></tbody>
       `;
       const tbody = table.querySelector('tbody');
+      if (!people.length) {
+        const row = tbody.insertRow();
+        const cell = row.insertCell();
+        cell.colSpan = 1 + STATUSES.length;
+        cell.className = 'matrix-empty';
+        cell.textContent = all.length ? '해당 인원 없음' : '등록 인원 없음';
+      }
       sortedPeople(people).forEach(m => {
         const tr = document.createElement('tr');
         const nm = document.createElement('td');
@@ -908,13 +950,28 @@
         edit.appendChild(personName);
         edit.setAttribute('aria-label', m.name + ' 정보 수정');
         edit.onclick = () => openMemberModal(m.id);
-        if (m.status === '근무' && m.duty) {
+        if (!nameMode && m.status === '근무' && m.duty) {
           const duty = document.createElement('span');
           duty.className = 'matrix-duty';
           duty.textContent = m.duty;
           duty.id = 'duty-label-' + idx + '-' + tbody.childElementCount;
           edit.setAttribute('aria-describedby', duty.id);
           edit.appendChild(duty);
+        }
+        if (nameMode) {
+          const room = document.createElement('span');
+          room.className = 'matrix-person-room';
+          room.textContent = roomNames.get(m.roomId) || '미배정';
+          if (m.status === '근무' && m.duty) {
+            room.append(document.createTextNode(' • '));
+            const duty = document.createElement('span');
+            duty.className = 'matrix-duty';
+            duty.textContent = m.duty;
+            duty.id = 'duty-label-' + idx + '-' + tbody.childElementCount;
+            edit.setAttribute('aria-describedby', duty.id);
+            room.appendChild(duty);
+          }
+          edit.appendChild(room);
         }
         nm.appendChild(edit);
         tr.appendChild(nm);
@@ -1085,6 +1142,10 @@
     }
     if (headerIdx < 0) return null;
 
+    const header = rows[headerIdx].cells;
+    const statusColumns = Object.entries(header).map(([col, label]) => [Number(col), cleanCell(label)]).filter(([col, label]) => col >= 3 && STATUSES.includes(label));
+    const importColumns = new Set(statusColumns.map(([, label]) => label)).size === STATUSES.length ? statusColumns : XLSX_STATUS_COLS;
+
     // 위쪽 배정표(구분 | 생활실…)에서 빈 생활실까지 이름을 모은다
     const roomNames = [];
     const seenRoom = new Set();
@@ -1118,10 +1179,10 @@
 
       let status = '없음';
       let duty = '';
-      for (const [col, fallback] of XLSX_STATUS_COLS) {
+      for (const [col, fallback] of importColumns) {
         const v = cleanCell(c[col]);
         if (!v) continue;
-        if (col === 7) {
+        if (fallback === '근무') {
           // 근무 칸: '근무'면 근무지만, 다른 글자(예: 당직)면 그 글자가 근무지
           status = '근무';
           duty = (v === '근무' ? '' : v);
@@ -1511,6 +1572,12 @@
     c.innerHTML = '';
     if (view !== 'matrix') c.style.paddingBottom = '';
     document.querySelector('.search-box').hidden = view !== 'matrix';
+    document.getElementById('matrixSortRow').hidden = view !== 'matrix';
+    document.querySelectorAll('#matrixSort button').forEach(b => {
+      const selected = b.dataset.sort === matrixSort;
+      b.classList.toggle('active', selected);
+      b.setAttribute('aria-pressed', String(selected));
+    });
     if (view === 'matrix') renderMatrix(c);
     else if (view === 'manage') renderManage(c);
     else if (view === 'logs') renderLogs(c);
@@ -1525,6 +1592,13 @@
   // Events
   document.getElementById('searchInput').oninput = e => {
     searchQuery = e.target.value;
+    document.getElementById('mainContent').style.paddingBottom = '';
+    render();
+  };
+  document.getElementById('matrixSort').onclick = e => {
+    const btn = e.target.closest('button[data-sort]');
+    if (!btn || matrixSort === btn.dataset.sort) return;
+    matrixSort = btn.dataset.sort;
     document.getElementById('mainContent').style.paddingBottom = '';
     render();
   };
@@ -1713,11 +1787,11 @@
     rowsData.push([{ v: `생활관 인원 현황 (${nowStr()})`, s: 1 }]);
     rowsData.push([
       { v: '총원', s: 2 }, { v: '현원', s: 2 }, { v: '사고자(휴가+외박)', s: 2 }, { v: '합계(없음)', s: 2 },
-      { v: '외출', s: 2 }, { v: '외박', s: 2 }, { v: '휴가', s: 2 }, { v: '근무', s: 2 }, { v: '취침', s: 2 }
+      ...STATUSES.filter(st => st !== '없음').map(st => ({ v: st, s: 2 }))
     ]);
     rowsData.push([
       { v: s.total, s: 3, num: true }, { v: s.present, s: 3, num: true }, { v: s.absent, s: 8, num: true }, { v: s.none, s: 5, num: true },
-      { v: s.counts['외출'], s: 6, num: true }, { v: s.counts['외박'], s: 7, num: true }, { v: s.counts['휴가'], s: 8, num: true }, { v: s.counts['근무'], s: 9, num: true }, { v: s.counts['취침'], s: 10, num: true }
+      ...STATUSES.filter(st => st !== '없음').map(st => ({ v: s.counts[st], s: statusStyle(st), num: true }))
     ]);
     rowsData.push([]);
 
@@ -1750,12 +1824,7 @@
     rowsData.push([
       { v: '생활실', s: 2 },
       { v: '이름', s: 2 },
-      { v: '없음', s: 5 },
-      { v: '외출', s: 6 },
-      { v: '외박', s: 7 },
-      { v: '휴가', s: 8 },
-      { v: '근무', s: 9 },
-      { v: '취침', s: 10 }
+      ...STATUSES.map(st => ({ v: st, s: statusStyle(st) }))
     ]);
     const merges = [];
     let visibleRoomIdx = 0;
@@ -1773,12 +1842,7 @@
         rowsData.push([
           { v: idx === 0 ? r.name : '', s: roomColS },
           { v: m.name + (m.leader ? ' ★' : ''), s: plainS },
-          { v: m.status === '없음' ? '없음' : '', s: m.status === '없음' ? (5 + b) : plainS },
-          { v: m.status === '외출' ? '외출' : '', s: m.status === '외출' ? (6 + b) : plainS },
-          { v: m.status === '외박' ? '외박' : '', s: m.status === '외박' ? (7 + b) : plainS },
-          { v: m.status === '휴가' ? '휴가' : '', s: m.status === '휴가' ? (8 + b) : plainS },
-          { v: m.status === '근무' ? (m.duty || '근무') : '', s: m.status === '근무' ? (9 + b) : plainS },
-          { v: m.status === '취침' ? '취침' : '', s: m.status === '취침' ? (10 + b) : plainS }
+          ...STATUSES.map(st => ({ v: m.status === st ? (st === '근무' ? m.duty || st : st) : '', s: m.status === st ? statusStyle(st) + b : plainS }))
         ]);
       });
       const endRow = rowsData.length;
@@ -1789,12 +1853,7 @@
     rowsData.push([
       { v: '합계', s: 2 },
       { v: `${members.length}명`, s: 2 },
-      { v: s.counts['없음'], s: 5, num: true },
-      { v: s.counts['외출'], s: 6, num: true },
-      { v: s.counts['외박'], s: 7, num: true },
-      { v: s.counts['휴가'], s: 8, num: true },
-      { v: s.counts['근무'], s: 9, num: true },
-      { v: s.counts['취침'], s: 10, num: true }
+      ...STATUSES.map(st => ({ v: s.counts[st], s: statusStyle(st), num: true }))
     ]);
 
     const sheetRowsXml = rowsData.map((row, rIdx) => {
