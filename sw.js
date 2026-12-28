@@ -1,11 +1,15 @@
 // 생활관 인원 현황 PWA 서비스 워커 — network-first
-const CACHE_NAME = 'dorm-headcount-v10';
+const CACHE_NAME = 'dorm-headcount-v11';
+// 사진 인식용 큰 파일은 처음 쓸 때 한 번만 받아 따로 보관한다. 파일을 바꾸면 ocr-client.js의 PACK_VERSION과 함께 올린다.
+const PACK_CACHE = 'dorm-ocr-1';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './icon-192.png',
-  './icon-512.png'
+  './icon-512.png',
+  './ocr/ocr-core.js',
+  './ocr/ocr-client.js'
 ];
 
 self.addEventListener('install', (event) => {
@@ -20,7 +24,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((k) => k.indexOf('dorm-headcount-') === 0 && k !== CACHE_NAME)
+          .filter((k) => (k.indexOf('dorm-headcount-') === 0 && k !== CACHE_NAME) || (k.indexOf('dorm-ocr-') === 0 && k !== PACK_CACHE))
           .map((k) => caches.delete(k))
       )
     )
@@ -34,6 +38,18 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+
+  if (url.pathname.indexOf('/ocr/ocr-pack-') >= 0) {
+    event.respondWith(
+      caches.open(PACK_CACHE).then((cache) =>
+        cache.match(req).then((cached) => cached || fetch(req).then((res) => {
+          if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
+          return res;
+        }))
+      )
+    );
+    return;
+  }
 
   event.respondWith(
     fetch(req)

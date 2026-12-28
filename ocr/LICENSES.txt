@@ -1,0 +1,7 @@
+외출대장 사진 인식에 포함된 공개 소프트웨어
+
+- ONNX Runtime Web 1.17.3 — Copyright (c) Microsoft Corporation — MIT License
+  https://github.com/microsoft/onnxruntime
+- PP-OCRv5 모델(korean_PP-OCRv5_mobile_rec, PP-OCRv5_mobile_det) — Copyright (c) PaddlePaddle Authors — Apache License 2.0
+  https://github.com/PaddlePaddle/PaddleOCR
+  변경 사항: 가중치 저장 형식을 float16으로 바꿔 크기를 줄였습니다.
