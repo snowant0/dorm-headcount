@@ -262,76 +262,6 @@
   }
   .confirm-bar.show { display: flex; }
 
-  /* Room Cards */
-  .room-card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    margin-bottom: 10px;
-    overflow: hidden;
-    box-shadow: var(--shadow);
-  }
-  .room-head {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 10px 12px;
-    background: var(--surface-2);
-    border-bottom: 1px solid var(--border);
-    cursor: pointer;
-    gap: 8px;
-  }
-  .room-title {
-    display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 15px;
-    min-width: 0;
-  }
-  .room-meta {
-    font-size: 12px; color: var(--muted); font-weight: 600;
-    font-family: 'JetBrains Mono', 'Pretendard', monospace;
-    white-space: nowrap;
-  }
-  .room-body.collapsed { display: none; }
-
-  .member-row {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: 8px; padding: 9px 12px;
-    border-bottom: 1px solid var(--border);
-    flex-wrap: wrap;
-  }
-  .member-row:last-child { border-bottom: 0; }
-  .member-info {
-    display: flex; align-items: center; gap: 6px; min-width: 96px;
-  }
-  .member-name {
-    font-weight: 700; font-size: 14px; cursor: pointer;
-  }
-  .badge-leader {
-    font-size: 10px; font-weight: 800;
-    background: var(--warn-soft); color: var(--warn);
-    padding: 2px 5px; border-radius: 4px;
-  }
-  .badge-duty {
-    font-size: 11px; font-weight: 700;
-    background: var(--purple-soft); color: var(--purple);
-    padding: 2px 6px; border-radius: 5px;
-  }
-
-  .status-btns {
-    display: flex; gap: 4px; flex-wrap: wrap;
-  }
-  .st-btn {
-    padding: 5px 8px;
-    font-size: 12px; font-weight: 700;
-    border-radius: 7px;
-    border: 1px solid var(--border);
-    background: var(--surface-2);
-    color: var(--muted);
-  }
-  .st-btn.on-없음 { background: var(--slate-soft); color: var(--text); border-color: var(--slate); }
-  .st-btn.on-외출 { background: var(--teal-soft); color: var(--teal); border-color: var(--teal); }
-  .st-btn.on-외박 { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
-  .st-btn.on-휴가 { background: var(--danger-soft); color: var(--danger); border-color: var(--danger); }
-  .st-btn.on-근무 { background: var(--purple-soft); color: var(--purple); border-color: var(--purple); }
-  .st-btn.on-취침 { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
-
   /* Compact room-grouped checklist */
   .matrix-nav {
     display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -374,6 +304,10 @@
     padding: 6px 0; white-space: nowrap; background: var(--surface-2);
     color: var(--muted); font-weight: 700; font-size: clamp(10px, 3.25vw, 13px);
   }
+  /* 목록을 내려도 상태 이름(없음·휴가·외박…)이 화면 위에 붙어 있게 한다. 붙은 칸은 표 테두리가 사라지므로 그림자로 그린다. */
+  table.matrix thead th { position: sticky; top: 0; z-index: 2; box-shadow: inset 0 -1px 0 var(--border); }
+  table.matrix thead .col-name { box-shadow: inset -1px -1px 0 var(--border); }
+  table.matrix tbody button { scroll-margin-top: 36px; }
   table.matrix .col-name {
     text-align: left; padding-left: 7px; border-right: 1px solid var(--border);
   }
@@ -670,7 +604,14 @@
       <label style="display:flex; align-items:center; gap:6px; font-weight:600;">
         <input type="checkbox" id="editLeader"> 생활실장 지정
       </label>
-      <button class="btn-sm btn-danger" id="btnDeleteMember">인원 삭제</button>
+      <button type="button" class="btn-sm btn-danger" id="btnDeleteMember" aria-expanded="false" aria-controls="deleteMemberConfirm">인원 삭제</button>
+    </div>
+    <div class="confirm-bar" id="deleteMemberConfirm" role="group" aria-label="인원 삭제 확인">
+      <span id="deleteMemberText"></span>
+      <div style="display:flex; gap:6px;">
+        <button type="button" class="btn-sm" id="btnDeleteCancel">취소</button>
+        <button type="button" class="btn-sm btn-danger" id="btnDeleteDo">삭제 확인</button>
+      </div>
     </div>
     <div style="display:flex; justify-content:flex-end; gap:6px; margin-top:10px;">
       <button class="btn-sm" id="memberModalClose">취소</button>
@@ -680,8 +621,9 @@
 </div>
 
 <!-- 외출대장 사진 인식: 큰 인식 파일(ocr-pack-*)은 사진을 처음 고를 때만 불러온다 -->
-<script src="./ocr/ocr-core.js"></script>
-<script src="./ocr/ocr-client.js"></script>
+<!-- 주소의 v는 내부 빌드 번호(versionCode). 새 파일을 올린 직후 옛 파일과 섞여 동작하지 않게 하며, sw.js·build.gradle.kts와 같아야 한다(npm test가 확인) -->
+<script src="./ocr/ocr-core.js?v=34"></script>
+<script src="./ocr/ocr-client.js?v=34"></script>
 <script>
 (() => {
   const STATUSES = ['없음', '휴가', '외박', '근무', '외출', '취침'];
@@ -918,10 +860,32 @@
   ocrEl('ocrCamera').onclick = () => startPhotoOcr(true);
   ocrEl('ocrGallery').onclick = () => startPhotoOcr(false);
   ocrEl('ocrClose').onclick = closeOcr;
-  window.closeOcrPopupIfOpen = () => {
-    if (ocrEl('outingOcrPanel').hidden) return false;
-    closeOcr(); return true;
+  // 뒤로가기는 앱을 닫기 전에 지금 열려 있는 창이나 확인 줄부터 닫는다. 맨 위에 보이는 것부터 하나씩 닫고, 닫은 것이 없으면 false.
+  const shown = id => !!document.getElementById(id)?.classList.contains('show');
+  window.closeTopWindow = () => {
+    if (!ocrEl('outingOcrPanel').hidden) closeOcr();
+    else if (shown('dutyModal')) closeDutyModal();
+    else if (shown('deleteMemberConfirm')) hideDeleteConfirm();
+    else if (shown('memberModal')) closeMemberModal();
+    else if (shown('addModal')) document.getElementById('addModal').classList.remove('show');
+    else if (shown('xlsxConfirmBar')) closeXlsxConfirm();
+    else if (shown('confirmBar')) closeResetConfirm();
+    else if (shown('clearHistoryConfirm')) document.querySelector('#clearHistoryConfirm button').click();
+    else return false;
+    return true;
   };
+  // 앱은 MainActivity가 위 함수를 부른다. 웹은 브라우저가 지원하면(CloseWatcher) 뒤로가기를 같은 함수로 받는다.
+  if (!window.AndroidBridge && typeof window.CloseWatcher === 'function') {
+    let watcher = null;
+    const windows = ['outingOcrPanel', 'dutyModal', 'memberModal', 'addModal', 'xlsxConfirmBar', 'confirmBar'];
+    const follow = () => {
+      const open = windows.some(id => id === 'outingOcrPanel' ? !ocrEl(id).hidden : shown(id));
+      if (open && !watcher) { watcher = new CloseWatcher(); watcher.onclose = () => { watcher = null; window.closeTopWindow(); follow(); }; }
+      else if (!open && watcher) { const done = watcher; watcher = null; done.onclose = null; done.destroy(); }
+    };
+    const observer = new MutationObserver(follow);
+    windows.forEach(id => observer.observe(document.getElementById(id), { attributes:true, attributeFilter:['class', 'hidden'] }));
+  }
   document.addEventListener('keydown', e => {
     const panel = ocrEl('outingOcrPanel'); if (panel.hidden) return;
     if (e.key === 'Escape') { e.preventDefault(); closeOcr(); return; }
@@ -949,10 +913,12 @@
     const different = chosen.filter(m=>m.status!=='없음' && m.status!=='외출');
     const warning = different.length ? `\n현재 다른 상태인 ${different.length}명도 외출로 바뀝니다.` : '';
     if (!confirm(`선택한 ${chosen.length}명을 외출로 변경할까요?${warning}`)) return;
-    for (const m of chosen) if (m.status !== '외출') {
-      const old = statusLabel(m.status,m.duty||''); m.status='외출'; m.duty=''; addLog(`${m.name}: ${old} → 외출`);
-    }
-    saveMembers(); closeOcr(); render();
+    // 한 사람씩 적으면 60개까지만 남는 기록이 사진 두 장으로 다 밀려난다. 한 줄로 묶고 원래 상태가 있던 사람만 덧붙인다.
+    const changed = chosen.filter(m => m.status !== '외출'), names = changed.map(m => m.name + (m.status === '없음' ? '' : `(${statusLabel(m.status, m.duty || '')}→외출)`));
+    changed.forEach(m => { m.status = '외출'; m.duty = ''; });
+    saveMembers();
+    if (changed.length) addLog(`사진으로 외출 적용 ${changed.length}명: ${names.join(', ')}`);
+    closeOcr(); render();
   };
 
   function openDutyModal(m) {
@@ -990,10 +956,16 @@
       sel.appendChild(opt);
     });
     document.getElementById('editLeader').checked = !!m.leader;
+    hideDeleteConfirm();
     document.getElementById('memberModal').classList.add('show');
   }
   function closeMemberModal() {
+    hideDeleteConfirm();
     document.getElementById('memberModal').classList.remove('show');
+  }
+  function hideDeleteConfirm() {
+    document.getElementById('deleteMemberConfirm').classList.remove('show');
+    document.getElementById('btnDeleteMember').setAttribute('aria-expanded', 'false');
   }
 
   // Hangul syllables have 19 initial consonants; normalize compatibility jamo and support partial/mixed initials.
@@ -1275,6 +1247,9 @@
       .trim();
   }
 
+  // 띄어쓰기나 전각 글자만 다른 생활실 이름은 같은 이름으로 본다.
+  const roomKey = name => cleanCell(name).normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+
   function colIndex(letters) {
     let n = 0;
     for (let i = 0; i < letters.length; i++) n = n * 26 + (letters.charCodeAt(i) - 64);
@@ -1464,7 +1439,7 @@
         name = name.replace(/\s*★\s*$/, '').trim();
       }
       if (!name) continue;
-      picked.push({ name: name.slice(0, 40), room, status, duty: duty.slice(0, 30), leader });
+      picked.push({ name: name.slice(0, 40), room: room.slice(0, 40), status, duty: duty.slice(0, 30), leader });
     }
 
     picked.forEach(p => { if (!seenRoom.has(p.room)) pushRoom(p.room); });
@@ -1733,9 +1708,18 @@
     const rAdd = document.createElement('button');
     rAdd.className = 'btn-sm btn-primary';
     rAdd.textContent = '생활실 추가';
+    rIn.maxLength = 40;
+    const rError = document.createElement('p');
+    rError.className = 'inline-warning';
+    rError.setAttribute('role', 'alert');
+    rError.hidden = true;
+    rIn.oninput = () => { rError.hidden = true; };
     rAdd.onclick = () => {
-      const name = rIn.value.trim();
+      const name = cleanCell(rIn.value).slice(0, 40);
       if (!name) return;
+      const problem = rooms.some(r => roomKey(r.name) === roomKey(name)) ? `‘${name}’은(는) 이미 있는 생활실입니다. 다른 이름을 입력해 주세요.`
+        : roomKey(name) === '합계' ? '‘합계’는 엑셀 표에서 쓰는 이름이라 생활실 이름으로 쓸 수 없습니다.' : '';
+      if (problem) { rError.textContent = problem; rError.hidden = false; rIn.focus(); return; }
       rooms.push({ id: 'r' + Date.now() + Math.random().toString(36).slice(2, 5), name });
       saveRooms();
       addLog(`생활실 추가 (${name})`);
@@ -1745,6 +1729,7 @@
     rRow.appendChild(rIn);
     rRow.appendChild(rAdd);
     p2.appendChild(rRow);
+    p2.appendChild(rError);
 
     const rList = document.createElement('div');
     rList.style.cssText = 'display:flex; flex-direction:column; gap:6px; margin-top:8px;';
@@ -2025,9 +2010,18 @@
 
   function exportXlsx() {
     const s = computeStats(members);
-    const excelRooms = sortedRooms(rooms);
+    // 엑셀에서는 생활실을 이름으로만 구분한다. 예전에 만든 같은 이름의 생활실이 불러올 때 합쳐지지 않게 번호를 붙인다.
+    const usedNames = new Set(['합계']);
+    const excelName = name => {
+      const base = cleanCell(name).slice(0, 40) || '이름 없음';
+      let label = base;
+      for (let n = 2; usedNames.has(label); n++) label = `${base.slice(0, 34)} (${n})`;
+      usedNames.add(label);
+      return label;
+    };
+    const excelRooms = sortedRooms(rooms).map(r => ({ id: r.id, name: excelName(r.name) }));
     const byRoom = new Map(excelRooms.map(r => [r.id, []]));
-    const unassigned = { id: Symbol('unassigned'), name: '미배정' };
+    const unassigned = { id: Symbol('unassigned'), name: excelName('미배정') };
     sortedPeople(members).forEach(m => {
       if (byRoom.has(m.roomId)) {
         byRoom.get(m.roomId).push(m);
@@ -2255,7 +2249,9 @@
       { name: 'xl/worksheets/sheet1.xml', content: sheetXml }
     ]);
 
-    const fname = `생활관_인원현황표_${new Date().toISOString().slice(0,10)}.xlsx`;
+    // toISOString()은 영국 시각이라 한국의 오전 9시 전에는 어제 날짜가 된다. 기기의 날짜를 쓴다.
+    const today = new Date(), two = n => String(n).padStart(2, '0');
+    const fname = `생활관_인원현황표_${today.getFullYear()}-${two(today.getMonth() + 1)}-${two(today.getDate())}.xlsx`;
     if (window.AndroidBridge && typeof window.AndroidBridge.saveXlsx === 'function') {
       const reader = new FileReader();
       reader.onloadend = () => {
@@ -2295,6 +2291,16 @@
     render();
   };
   document.getElementById('btnDeleteMember').onclick = () => {
+    const m = members.find(x => x.id === activeEditMemberId);
+    if (!m) return;
+    document.getElementById('deleteMemberText').textContent = `${m.name}님을 명단에서 삭제할까요? 되돌릴 수 없습니다.`;
+    document.getElementById('deleteMemberConfirm').classList.add('show');
+    document.getElementById('btnDeleteMember').setAttribute('aria-expanded', 'true');
+    document.getElementById('btnDeleteCancel').focus();
+  };
+  document.getElementById('btnDeleteCancel').onclick = () => { hideDeleteConfirm(); document.getElementById('btnDeleteMember').focus(); };
+  document.getElementById('btnDeleteDo').onclick = () => {
+    if (!document.getElementById('deleteMemberConfirm').classList.contains('show')) return;
     const m = members.find(x => x.id === activeEditMemberId);
     members = members.filter(x => x.id !== activeEditMemberId);
     saveMembers();

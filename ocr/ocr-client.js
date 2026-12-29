@@ -136,7 +136,6 @@
   }
 
   window.PhotoOcr = {
-    prepare: () => start(() => {}).catch(() => {}),
     async scan(blob, names, progress = () => {}) {
       const canvas = await openPhoto(blob);
       try {

@@ -265,7 +265,7 @@
 
   /* ---------- 칸 → 모델 입력 ---------- */
   const H = 48;
-  const VIEWS = { full: { r: 0 }, trim: { r: .15 }, narrow: { r: .24 }, print: { r: 0, print: true }, printTrim: { r: .15, print: true } };
+  const VIEWS = { full: { r: 0 }, trim: { r: .15 }, print: { r: 0, print: true }, printTrim: { r: .15, print: true } };
   function cropCell(gray, w, h, quad, view) {
     const [tl, tr, br, bl] = quad, cw = Math.hypot(tr[0] - tl[0], tr[1] - tl[1]), ch = Math.hypot(bl[0] - tl[0], bl[1] - tl[1]);
     const iu = view.free ? 0 : Math.min(.08, 3.5 / cw), iv = view.free ? 0 : Math.max(.05, Math.min(.12, 3 / ch));
