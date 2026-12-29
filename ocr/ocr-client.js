@@ -55,7 +55,7 @@
       try {
         if (pack) { await start(pack); self.postMessage({ id, ready: true }); return; }
         const r = await OcrCore.scan(page, engine(names, text => self.postMessage({ id, progress: text })));
-        self.postMessage({ id, result: { view: r.view, marked: r.marked, trouble: r.trouble, regions: r.regions, rows: r.lines.map(x => ({ unread: !!x.unread, name: x.name || '', sure: !!x.sure, number: x.number || 0, text: x.text || '' })) } });
+        self.postMessage({ id, result: { view: r.view, marked: r.marked, trouble: r.trouble, cropped: !!r.cropped, written: r.written || 0, regions: r.regions, rows: r.lines.map(x => ({ unread: !!x.unread, name: x.name || '', sure: !!x.sure, struck: !!x.struck, number: x.number || 0, guess: x.guess || 0, options: x.options || null, text: x.text || '', quad: x.sure || x.skipped ? null : x.quad })) } });
       } catch (err) { self.postMessage({ id, error: String(err && err.message || err) }); }
     };
   }
@@ -113,7 +113,9 @@
     }
     const w = image.naturalWidth || image.width, h = image.naturalHeight || image.height, k = Math.min(1, 3600 / Math.max(w, h));
     const canvas = document.createElement('canvas'); canvas.width = Math.max(1, Math.round(w * k)); canvas.height = Math.max(1, Math.round(h * k));
-    const ctx = canvas.getContext('2d', { willReadFrequently: true }); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(image, 0, 0, canvas.width, canvas.height); close();
+    const ctx = canvas.getContext('2d', { willReadFrequently: true }); ctx.imageSmoothingQuality = 'high';
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); // 투명한 PNG가 까맣게 바뀌지 않게 흰 종이 위에 그린다.
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height); close();
     return canvas;
   }
   // 찾은 연번·성명 열만 잘라 색 테두리를 그린 미리보기. 메모리에만 있다.
@@ -135,6 +137,16 @@
     return out.toDataURL('image/jpeg', .8);
   }
 
+  // 확인이 필요한 줄의 이름 칸만 잘라, 목록에서 종이와 바로 견줄 수 있게 한다. 메모리에만 있다.
+  function snippet(canvas, view, [tl, tr, br, bl]) {
+    const w = Math.hypot(tr[0] - tl[0], tr[1] - tl[1]), h = Math.hypot(bl[0] - tl[0], bl[1] - tl[1]) * 1.12, k = Math.min(3, 72 / h, 420 / w), out = document.createElement('canvas');
+    out.width = Math.max(1, Math.round(w * k)); out.height = Math.max(1, Math.round(h * k));
+    const c = out.getContext('2d'); c.imageSmoothingQuality = 'high'; c.fillStyle = '#fff'; c.fillRect(0, 0, out.width, out.height);
+    c.translate(out.width / 2, out.height / 2); c.scale(k, k); c.rotate(-Math.atan2(tr[1] - tl[1] + br[1] - bl[1], tr[0] - tl[0] + br[0] - bl[0]));
+    c.translate(-(tl[0] + tr[0] + br[0] + bl[0]) / 4, -(tl[1] + tr[1] + br[1] + bl[1]) / 4); c.transform(...view.matrix); c.drawImage(canvas, 0, 0);
+    return out.toDataURL('image/jpeg', .8);
+  }
+
   window.PhotoOcr = {
     async scan(blob, names, progress = () => {}) {
       const canvas = await openPhoto(blob);
@@ -143,7 +155,8 @@
         const w = canvas.width, h = canvas.height, gray = OcrCore.toGray(canvas.getContext('2d').getImageData(0, 0, w, h).data, w, h);
         const result = await ask({ page: { gray, w, h }, names }, [gray.buffer], progress);
         let image = ''; try { image = preview(canvas, result); } catch (_) {}
-        return { rows: result.rows, trouble: result.trouble, marked: result.marked, preview: image };
+        const rows = result.rows.map(({ quad, ...row }) => { if (quad && result.view) try { row.image = snippet(canvas, result.view, quad); } catch (_) {} return row; });
+        return { rows, trouble: result.trouble, cropped: result.cropped, written: result.written, marked: result.marked, preview: image };
       } finally { canvas.width = canvas.height = 1; }
     },
     stop

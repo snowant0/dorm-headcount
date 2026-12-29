@@ -1,5 +1,5 @@
 // 생활관 인원 현황 PWA 서비스 워커 — network-first
-const CACHE_NAME = 'dorm-headcount-v12';
+const CACHE_NAME = 'dorm-headcount-v13';
 // 사진 인식용 큰 파일은 처음 쓸 때 한 번만 받아 따로 보관한다. 파일을 바꾸면 ocr-client.js의 PACK_VERSION과 함께 올린다.
 const PACK_CACHE = 'dorm-ocr-1';
 const ASSETS = [
@@ -8,8 +8,8 @@ const ASSETS = [
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
-  './ocr/ocr-core.js?v=34',
-  './ocr/ocr-client.js?v=34'
+  './ocr/ocr-core.js?v=36',
+  './ocr/ocr-client.js?v=36'
 ];
 
 self.addEventListener('install', (event) => {

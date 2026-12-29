@@ -262,6 +262,12 @@
   }
   .confirm-bar.show { display: flex; }
 
+  /* 저장하지 못했을 때만 보이는 알림 */
+  .store-problem {
+    margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--danger); border-radius: 10px;
+    background: var(--danger-soft); color: var(--danger); font-size: 13px; font-weight: 600; line-height: 1.5; word-break: keep-all;
+  }
+
   /* Compact room-grouped checklist */
   .matrix-nav {
     display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -434,6 +440,14 @@
   .ocr-panel .ocr-blank { display:grid; grid-template-columns:56px minmax(0,1fr); align-items:center; gap:10px; min-height:40px; text-align:left; white-space:normal; color:var(--warn); background:transparent; border-style:dashed; border-color:var(--warn); }
   .ocr-panel .ocr-blank[aria-pressed="true"] { background:var(--warn-soft); }
   .ocr-serial { text-align:center; color:inherit; font-variant-numeric:tabular-nums; }
+  .ocr-serial.ocr-guess { opacity:.75; }
+  .ocr-serial.ocr-guess small { display:block; font-size:11px; line-height:1.1; font-weight:400; }
+  .ocr-panel .ocr-pick { display:grid; grid-template-columns:56px minmax(0,1fr); align-items:center; gap:10px; padding:6px 10px; border:1px dashed var(--warn); border-radius:8px; color:var(--warn); font-size:13px; }
+  .ocr-choices { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+  .ocr-choices > span { flex:1 0 100%; }
+  .ocr-choices button { min-height:40px; font-weight:650; }
+  .ocr-piece { display:block; flex:0 1 auto; max-width:100%; height:34px; object-fit:contain; object-position:left; border-radius:4px; background:#fff; margin-top:4px; }
+  .ocr-choices .ocr-other { font-weight:400; color:var(--muted); }
   .ocr-name-main { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
   .ocr-photo[hidden] { display:none; }
   .ocr-photo { border:1px solid var(--border); border-radius:8px; padding:8px; margin:7px 0; }
@@ -468,6 +482,8 @@
       <button class="btn-sm" id="btnImportXlsx">엑셀 불러오기(.xlsx)</button>
     </div>
   </div>
+
+  <p class="store-problem" id="storeProblem" role="alert" hidden></p>
 
   <!-- Summary Board -->
   <div class="board">
@@ -622,8 +638,8 @@
 
 <!-- 외출대장 사진 인식: 큰 인식 파일(ocr-pack-*)은 사진을 처음 고를 때만 불러온다 -->
 <!-- 주소의 v는 내부 빌드 번호(versionCode). 새 파일을 올린 직후 옛 파일과 섞여 동작하지 않게 하며, sw.js·build.gradle.kts와 같아야 한다(npm test가 확인) -->
-<script src="./ocr/ocr-core.js?v=34"></script>
-<script src="./ocr/ocr-client.js?v=34"></script>
+<script src="./ocr/ocr-core.js?v=36"></script>
+<script src="./ocr/ocr-client.js?v=36"></script>
 <script>
 (() => {
   const STATUSES = ['없음', '휴가', '외박', '근무', '외출', '취침'];
@@ -640,11 +656,19 @@
 
   const DEFAULT_MEMBERS = [];
 
+  // 마지막으로 읽거나 쓴 원문. 같은 기기의 다른 창이 바꿨는지 견주는 데 쓴다.
+  const stored = {};
+  let storeProblem = '';
   function loadJSON(key, fallback) {
-    try {
-      const raw = localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : fallback;
-    } catch { return fallback; }
+    let raw = null;
+    try { raw = localStorage.getItem(key); } catch { storeProblem = 'closed'; }
+    stored[key] = raw;
+    if (!raw) return fallback;
+    try { const value = JSON.parse(raw); if (Array.isArray(value)) return value; } catch {}
+    // 깨진 원문을 따로 남긴다. 그러지 않으면 빈 명단으로 시작한 뒤 처음 저장할 때 원래 내용이 영영 사라진다.
+    try { localStorage.setItem(key + '_damaged', raw); } catch {}
+    storeProblem = 'damaged';
+    return fallback;
   }
 
   let rooms = loadJSON(K_ROOMS, DEFAULT_ROOMS);
@@ -659,9 +683,32 @@
   const collapsedRooms = new Set();
   let activeDutyMemberId = null;
   let activeEditMemberId = null;
-  function saveRooms() { localStorage.setItem(K_ROOMS, JSON.stringify(rooms)); }
-  function saveMembers() { localStorage.setItem(K_MEMBERS, JSON.stringify(members)); }
-  function saveLogs() { localStorage.setItem(K_LOGS, JSON.stringify(logs.slice(0, 60))); }
+  // 저장에 실패하면(저장 공간 부족, 사생활 보호 모드) 조용히 넘어가지 않고 화면 위에 알린다. 돌려주는 값은 저장 여부.
+  function save(key, value) {
+    const raw = JSON.stringify(value);
+    try { localStorage.setItem(key, raw); } catch { storeProblem = 'full'; showStoreProblem(); return false; }
+    stored[key] = raw; if (storeProblem === 'full') { storeProblem = ''; showStoreProblem(); }
+    return true;
+  }
+  const saveRooms = () => save(K_ROOMS, rooms), saveMembers = () => save(K_MEMBERS, members), saveLogs = () => save(K_LOGS, logs.slice(0, 60));
+  function showStoreProblem() {
+    const bar = document.getElementById('storeProblem');
+    bar.textContent = { full:'저장하지 못했습니다. 지금 바꾼 내용은 닫으면 사라집니다. 기기의 저장 공간을 비우고 한 번 더 바꿔 주세요. 사생활 보호(시크릿) 창이라면 일반 창에서 열어 주세요.', closed:'이 브라우저에서는 저장할 수 없습니다. 쿠키·사이트 데이터 차단을 풀거나 일반 창에서 열어 주세요.', damaged:'저장된 명단이 손상되어 읽지 못했습니다. 엑셀로 내보낸 파일이 있으면 불러와 주세요.' }[storeProblem] || '';
+    bar.hidden = !storeProblem;
+  }
+  // 같은 기기에서 창을 두 개 열어 두면, 늦게 저장한 창이 다른 창에서 바꾼 내용을 지운다. 다른 창이 저장했거나 이 창으로 돌아오면 저장된 내용을 다시 읽는다.
+  function followOtherWindow() {
+    const changed = key => { try { return localStorage.getItem(key) !== stored[key]; } catch { return false; } };
+    if (![K_ROOMS, K_MEMBERS, K_LOGS].some(changed)) return;
+    rooms = loadJSON(K_ROOMS, DEFAULT_ROOMS); members = loadJSON(K_MEMBERS, DEFAULT_MEMBERS); logs = loadJSON(K_LOGS, DEFAULT_LOGS);
+    if (activeEditMemberId && !members.some(m => m.id === activeEditMemberId)) closeMemberModal();
+    if (activeDutyMemberId && !members.some(m => m.id === activeDutyMemberId)) closeDutyModal();
+    showStoreProblem(); render(); drawOcrResults();
+  }
+  window.addEventListener('storage', followOtherWindow);
+  window.addEventListener('pageshow', followOtherWindow);
+  window.addEventListener('focus', followOtherWindow);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) followOtherWindow(); });
 
   function nowStr() {
     const d = new Date();
@@ -713,9 +760,9 @@
   let ocrCandidates = [];
   const ocrSelected = new Set();
   const ocrUncertain = new Set();
-  const ocrRowNumbers = new Map();
   const ocrReadText = new Map();
-  // 종이에 적힌 줄 순서. 사람이 정해진 줄은 id, 아닌 줄은 note(읽지 못함·명단에 없음·동명이인)를 가진다.
+  // 종이에 적힌 줄 순서. 사람이 정해진 줄은 id, 후보만 있는 줄은 options, 아닌 줄은 note(읽지 못함·명단에 없음·동명이인)를 가진다.
+  // number는 사진에서 읽은 번호, guess는 번호가 안 보여 줄 순서로 예측한 번호다.
   let ocrLines = [];
   let ocrFill = null;
   let ocrRun = 0;
@@ -743,13 +790,35 @@
     ocrEl('ocrColumnHead').hidden = !ocrCandidates.length && !ocrLines.length;
     ocrEl('ocrLineCount').textContent = ocrLines.length ? `이름 (종이 순서 · ${ocrLines.length}줄)` : '이름';
     const placed = new Set(ocrLines.map(l => l.id)), extra = ocrCandidates.filter(id => !placed.has(id)).map(id => ({ id }));
+    const lineNumber = line => {
+      const no = document.createElement('span'); no.className = 'ocr-serial'; no.textContent = String(line.number || line.guess || '—');
+      if (!line.number && line.guess) { const small = document.createElement('small'); small.textContent = '예측'; no.classList.add('ocr-guess'); no.append(small); }
+      return no;
+    };
+    // 확인이 필요한 줄에는 사진에서 그 칸만 잘라 보여 준다.
+    const piece = line => { const img = document.createElement('img'); img.className = 'ocr-piece'; img.src = line.image; img.alt = '사진 속 이름 칸'; return img; };
+    const pickBlank = line => { ocrFill = ocrFill === line ? null : line; drawOcrResults(); if (ocrFill) ocrEl('ocrManualSearch').focus(); };
     for (const line of [...ocrLines, ...extra]) {
-      const id = line.id;
+      const id = line.id, choices = (line.options || []).map(o => members.find(m => m.id === o)).filter(m => m && !ocrCandidates.includes(m.id));
+      if ((!id || !ocrCandidates.includes(id)) && choices.length) {
+        // 글자가 가려져 여러 사람과 맞는 줄은 후보를 눌러 고른다.
+        const row = document.createElement('div'), main = document.createElement('div'), note = document.createElement('span');
+        row.className = 'ocr-pick'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', `${line.note} 후보 고르기`); main.className = 'ocr-choices';
+        note.textContent = ocrFill === line ? `${line.note} · 아래에서 이름을 골라 추가하세요` : `${line.note} · 누구인지 고르세요`; if (line.image) note.append(piece(line)); main.append(note);
+        for (const m of choices) {
+          const b = document.createElement('button'), twin = choices.some(o => o !== m && o.name === m.name);
+          b.type = 'button'; b.className = 'btn-sm'; b.textContent = m.name + (twin ? ` · ${rooms.find(r => r.id === m.roomId)?.name || ''}` : '');
+          b.onclick = () => { line.id = m.id; ocrCandidates.push(m.id); ocrSelected.add(m.id); if (ocrFill === line) ocrFill = null; drawOcrResults(); }; main.append(b);
+        }
+        const other = document.createElement('button'); other.type = 'button'; other.className = 'btn-sm ocr-other'; other.textContent = '다른 사람'; other.onclick = () => pickBlank(line);
+        main.append(other); row.append(lineNumber(line), main); box.append(row); continue;
+      }
       if (!id || !ocrCandidates.includes(id)) {
-        const blank = document.createElement('button'), no = document.createElement('span'), text = document.createElement('span');
+        const blank = document.createElement('button'), text = document.createElement('span');
         blank.type = 'button'; blank.className = 'btn-sm ocr-blank'; blank.setAttribute('aria-pressed', String(ocrFill === line));
-        no.className = 'ocr-serial'; no.textContent = String(line.number || '—'); text.textContent = (line.note || '읽지 못한 줄') + (ocrFill === line ? ' · 아래에서 이름을 골라 추가하세요' : ' · 눌러서 이름 고르기');
-        blank.append(no, text); blank.onclick = () => { ocrFill = ocrFill === line ? null : line; drawOcrResults(); if (ocrFill) ocrEl('ocrManualSearch').focus(); };
+        text.textContent = (line.note || '읽지 못한 줄') + (ocrFill === line ? ' · 아래에서 이름을 골라 추가하세요' : ' · 눌러서 이름 고르기');
+        if (line.image) text.append(piece(line));
+        blank.append(lineNumber(line), text); blank.onclick = () => pickBlank(line);
         box.append(blank); continue;
       }
       const member = members.find(m => m.id === id);
@@ -757,11 +826,16 @@
       b.type = 'button'; b.className = 'btn-sm ocr-name';
       b.setAttribute('aria-pressed', String(ocrSelected.has(id)));
       if (ocrUncertain.has(id)) b.classList.add('ocr-uncertain');
-      const serial=document.createElement('span'); serial.className='ocr-serial'; serial.textContent=String(ocrRowNumbers.get(id)??'—'); b.append(serial);
+      b.append(lineNumber(line));
       const main=document.createElement('span'); main.className='ocr-name-main';
       const name = document.createElement('strong'); name.textContent = member.name; main.append(name);
-      if (ocrUncertain.has(id)) { const detail=document.createElement('small'), read=ocrReadText.get(id); detail.textContent='확인 필요'+(read && read!==normalizedOcrName(member.name) ? ` · 사진에는 ‘${read}’` : '');main.append(detail); }
-      b.append(main); b.onclick = () => { if (ocrSelected.has(id)) ocrSelected.delete(id); else ocrSelected.add(id); drawOcrResults(); };
+      if (ocrUncertain.has(id)) { const detail=document.createElement('small'), read=ocrReadText.get(id); detail.textContent='확인 필요'+(line.struck ? ' · 이름에 줄이 그어져 있음' : '')+(read && read!==normalizedOcrName(member.name) ? ` · 사진에는 ‘${read}’${read.includes('□') ? '(□는 안 보임)' : ''}` : '');main.append(detail); if (line.image) main.append(piece(line)); }
+      b.append(main); b.onclick = () => {
+        // 후보에서 고른 줄은 다시 누르면 후보로 돌아가 바꿔 고를 수 있다.
+        if (line.options) { line.id = null; ocrCandidates = ocrCandidates.filter(o => o !== id); ocrSelected.delete(id); }
+        else if (ocrSelected.has(id)) ocrSelected.delete(id); else ocrSelected.add(id);
+        drawOcrResults();
+      };
       box.append(b);
     }
     const select = ocrEl('ocrMemberSelect');
@@ -776,7 +850,7 @@
     for (const id of ['ocrCamera','ocrGallery']) ocrEl(id).disabled = ocrBusy || !members.length;
   }
   function clearOcr() {
-    ocrCandidates = []; ocrSelected.clear(); ocrUncertain.clear(); ocrRowNumbers.clear(); ocrReadText.clear(); ocrLines = []; ocrFill = null; clearPhotoPreview(); ocrReviewed = false;
+    ocrCandidates = []; ocrSelected.clear(); ocrUncertain.clear(); ocrReadText.clear(); ocrLines = []; ocrFill = null; clearPhotoPreview(); ocrReviewed = false;
   }
   const ocrIdleText = () => members.length ? '사진을 선택해 주세요.' : '등록된 인원이 없습니다. 먼저 엑셀을 불러오거나 인원을 추가해 주세요.';
   function closeOcr() {
@@ -824,16 +898,18 @@
   }
   function showOcrResult(result) {
     const people = new Map();
-    for (const m of members) { const n = normalizedOcrName(m.name); people.set(n, [...(people.get(n) || []), m.id]); }
-    let sure = 0, check = 0; const twins = new Set(), unknown = [], unread = [];
+    for (const m of members) if (OcrCore.readableName(m.name)) { const n = normalizedOcrName(m.name); people.set(n, [...(people.get(n) || []), m.id]); }
+    let sure = 0, check = 0, choose = 0; const twins = new Set(), unknown = [], unread = [];
     for (const row of result.rows) {
-      const ids = people.get(row.name) || [], line = { number:row.number };
+      const ids = people.get(row.name) || [], line = { number:row.number, guess:row.guess || 0, image:row.image || '', struck:!!row.struck };
       ocrLines.push(line);
-      if (row.unread) { unread.push(row.number); continue; }
+      const options = (row.options || []).flatMap(n => people.get(n) || []);
+      if (options.length) { choose++; line.options = options; line.note = row.text ? `‘${row.text}’` : '일부가 가려진 이름'; continue; }
+      if (row.unread) { unread.push(row.number || row.guess || 0); continue; }
       if (ids.length > 1) { ids.forEach(id => twins.add(id)); line.note = `${row.name} · 동명이인`; continue; }
+      if (!ids.length && people.has(row.text) && result.rows.some(o => o !== row && o.name === row.text)) { line.note = `${row.text} · 다른 줄에 이미 있음`; continue; }
       if (!ids.length) { unknown.push(row.text); line.note = `${row.text} · 명단에 없음`; continue; }
       const id = ids[0]; line.id = id; ocrCandidates.push(id); ocrReadText.set(id, row.text);
-      if (row.number) ocrRowNumbers.set(id, row.number);
       if (row.sure) { ocrSelected.add(id); sure++; } else { ocrUncertain.add(id); check++; }
     }
     ocrReviewed = true;
@@ -845,13 +921,20 @@
     // 읽지 못한 줄은 조용히 빠뜨리지 않고 번호로 알려 준다.
     const lines = [...new Set(unread.filter(n => n > 0))].sort((a, b) => a - b), ranges = [];
     for (const n of lines) { const last = ranges[ranges.length - 1]; if (last && last[1] === n - 1) last[1] = n; else ranges.push([n, n]); }
-    const missed = unread.length, where = ranges.length ? `(${ranges.map(([a, b]) => a === b ? a : `${a}~${b}`).join(', ')}번)` : '';
-    const trouble = { dark:'사진이 너무 어둡습니다. 불이나 플래시를 켜고 다시 찍어 주세요. ', blur:'사진이 흔들렸거나 초점이 맞지 않습니다. 화면에서 명단을 눌러 초점을 맞춘 뒤 다시 찍어 주세요. ' }[result.trouble] || '';
-    ocrEl('ocrMessage').textContent = trouble + (sure ? `${sure}명 인식됨. 제외할 사람의 이름을 누르세요.` : check || twins.size || unknown.length ? '자동으로 확정한 이름이 없습니다.' : trouble ? '이름을 읽지 못했습니다.' : '사진에서 이름을 찾지 못했습니다. 명단이 화면에 가득 차게 다시 촬영하거나 직접 추가하세요.')
+    // 명단 끝의 ‘이상 39명’과 찾은 줄 수를 견준다. 앞 장이 따로 있어 번호가 중간부터 시작하면 그만큼 더해서 센다.
+    const first = ocrLines[0], inPhoto = ocrLines.length + Math.max(0, ((first && (first.number || first.guess)) || 1) - 1);
+    const odd = members.filter(m => !OcrCore.readableName(m.name)), guessed = ocrLines.filter(l => !l.number && l.guess).length, missed = unread.length, where = ranges.length ? `(${ranges.map(([a, b]) => a === b ? a : `${a}~${b}`).join(', ')}번)` : '';
+    const trouble = { dark:'사진이 너무 어둡습니다. 불이나 플래시를 켜고 다시 찍어 주세요. ', blur:'사진이 흔들렸거나 초점이 맞지 않습니다. 화면에서 명단을 눌러 초점을 맞춘 뒤 다시 찍어 주세요. ', small:'글자가 너무 작게 찍혔습니다. 명단이 화면에 가득 차도록 더 가까이에서 찍어 주세요. ', glare:'빛이 반사되어 지워진 줄이 있습니다. 플래시를 끄거나 각도를 조금 바꿔 다시 찍어 주세요. ' }[result.trouble] || '';
+    ocrEl('ocrMessage').textContent = trouble + (sure ? `${sure}명 인식됨. 제외할 사람의 이름을 누르세요.` : check || choose || twins.size || unknown.length ? '자동으로 확정한 이름이 없습니다.' : trouble ? '이름을 읽지 못했습니다.' : '사진에서 이름을 찾지 못했습니다. 명단이 화면에 가득 차게 다시 촬영하거나 직접 추가하세요.')
       + (missed ? ` 읽지 못한 줄 ${missed}개${where}는 그 줄을 눌러 이름을 고르거나 다시 찍어 주세요.` : '')
+      + (result.written && result.written !== inPhoto ? ` 명단 끝에는 ${result.written}명으로 적혀 있는데 ${ocrLines.length}줄을 찾았습니다. 빠진 사람이 없는지 종이와 비교해 주세요.` : '')
+      + (result.cropped ? ' 표가 사진 끝에서 잘린 것 같습니다. 빠진 사람이 없는지 종이와 비교해 주세요.' : '')
       + (check ? ` 확인 필요 ${check}명은 맞는 경우에만 누르세요.` : '')
+      + (choose ? ` 글자가 가려진 ${choose}명은 후보에서 고르세요.` : '')
       + (twins.size ? ` 동명이인 ${twins.size}명은 직접 선택하세요.` : '')
-      + (unknown.length ? ` 명단에 없는 이름 ${unknown.length}개는 목록에 표시했습니다.` : '');
+      + (unknown.length ? ` 명단에 없는 이름 ${unknown.length}개는 목록에 표시했습니다.` : '')
+      + (guessed ? ` 번호 ${guessed}개는 안 보여서 줄 순서로 예측했습니다.` : '')
+      + (odd.length ? ` 한글 이름이 아니어서 사진으로 찾을 수 없는 인원 ${odd.length}명(${odd.slice(0, 3).map(m => m.name).join(', ')}${odd.length > 3 ? ' 등' : ''})은 직접 추가하세요.` : '');
   }
   ocrEl('btnOutingOcr').onclick = () => {
     if (!ocrEl('outingOcrPanel').hidden) { closeOcr(); return; }
@@ -903,7 +986,7 @@
     const id = ocrEl('ocrMemberSelect').value;
     if (id && members.some(m=>m.id===id) && !ocrCandidates.includes(id)) {
       ocrCandidates.push(id); ocrSelected.add(id);
-      if (ocrFill) { ocrFill.id = id; if (ocrFill.number) ocrRowNumbers.set(id, ocrFill.number); ocrFill = null; ocrEl('ocrManualSearch').value = ''; }
+      if (ocrFill) { ocrFill.id = id; ocrFill = null; ocrEl('ocrManualSearch').value = ''; }
       drawOcrResults();
     }
   };
@@ -1787,9 +1870,7 @@
         if (!confirm.classList.contains('show')) return;
         const previousLogs = logs;
         logs = [];
-        try {
-          saveLogs();
-        } catch (e) {
+        if (!saveLogs()) {
           logs = previousLogs;
           error.textContent = '기록을 삭제하지 못했습니다. 다시 시도해 주세요.';
           error.hidden = false;
@@ -2310,6 +2391,9 @@
   };
 
   render();
+  showStoreProblem();
+  // 브라우저가 저장 공간을 정리할 때 명단을 지우지 않도록 요청한다. 웹에서만 쓰이고, 지킬 명단이 있을 때만 요청한다. 파이어폭스는 열 때마다 허용 창을 띄우므로 뺀다.
+  if (location.protocol === 'https:' && members.length && navigator.storage?.persist && !/Firefox/.test(navigator.userAgent)) navigator.storage.persisted().then(kept => kept || navigator.storage.persist()).catch(() => {});
 })();
 </script>
 <script>
